@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -8,11 +7,28 @@ PopupWindow {
 
     required property var bar
 
+    // ================= THEME =================
+
+    readonly property color background: "#f0141923"
+    readonly property color surface: "#202938"
+    readonly property color hoverColor: "#30394a"
+    readonly property color accent: "#b59aff"
+    readonly property color textColor: "#f0f1fa"
+    readonly property color mutedColor: "#999eab"
+    readonly property color borderColor: "#394254"
+
+    readonly property string uiFont: "Inter"
+    readonly property string iconFont: "JetBrainsMono Nerd Font"
+
+    // ================= DATE =================
+
     property var displayedMonth: new Date()
     property var selectedDate: new Date()
 
-    implicitWidth: 310
-    implicitHeight: 365
+    property var todayDate: new Date()
+
+    implicitWidth: 340
+    implicitHeight: 410
 
     visible: false
     color: "transparent"
@@ -22,49 +38,108 @@ PopupWindow {
     anchor.rect.x: bar.width / 2 - implicitWidth / 2
     anchor.rect.y: bar.height
 
-    readonly property int firstDay:
-        new Date(
-            displayedMonth.getFullYear(),
-            displayedMonth.getMonth(),
-            1
-        ).getDay()
+    readonly property int firstDay: new Date(
+        displayedMonth.getFullYear(),
+        displayedMonth.getMonth(),
+        1
+    ).getDay()
 
-    readonly property int daysInMonth:
-        new Date(
+    readonly property int daysInMonth: new Date(
+        displayedMonth.getFullYear(),
+        displayedMonth.getMonth() + 1,
+        0
+    ).getDate()
+
+    // ================= FUNCTIONS =================
+
+    function changeMonth(amount) {
+        displayedMonth = new Date(
             displayedMonth.getFullYear(),
-            displayedMonth.getMonth() + 1,
-            0
-        ).getDate()
+            displayedMonth.getMonth() + amount,
+            1
+        )
+    }
+
+    function goToday() {
+        let now = new Date()
+
+        todayDate = now
+        displayedMonth = now
+        selectedDate = now
+    }
+
+    function sameDate(a, b) {
+        return a.getFullYear() === b.getFullYear()
+            && a.getMonth() === b.getMonth()
+            && a.getDate() === b.getDate()
+    }
+
+    onVisibleChanged: {
+        if (visible)
+            goToday()
+    }
+
+    // ================= MAIN PANEL =================
 
     Rectangle {
         anchors.fill: parent
+
         radius: 22
-        color: "#ed141923"
+        color: calendar.background
+
         border.width: 1
-        border.color: "#25FFFFFF"
+        border.color: calendar.borderColor
+
+        clip: true
+
+        // ================= TOP HIGHLIGHT =================
+
+        Rectangle {
+            anchors.top: parent.top
+            anchors.horizontalCenter: parent.horizontalCenter
+
+            width: parent.width - 40
+            height: 1
+
+            color: "#607c8aaf"
+        }
 
         ColumnLayout {
             anchors.fill: parent
             anchors.margins: 18
-            spacing: 14
 
-            // MONTH HEADER
+            spacing: 12
+
+            // ================= MONTH HEADER =================
 
             RowLayout {
                 Layout.fillWidth: true
+                Layout.preferredHeight: 48
+
+                spacing: 8
+
+                Rectangle {
+                    Layout.preferredWidth: 4
+                    Layout.preferredHeight: 34
+
+                    radius: 2
+                    color: calendar.accent
+                }
 
                 ColumnLayout {
-                    spacing: 2
+                    spacing: 0
 
                     Text {
                         text: Qt.formatDate(
                             calendar.displayedMonth,
                             "MMMM"
                         )
-                        color: "white"
-                        font.pixelSize: 21
-                        font.bold: true
-                        font.family: "JetBrainsMono Nerd Font"
+
+                        color: calendar.textColor
+
+                        font.family: calendar.uiFont
+                        font.pixelSize: 22
+                        font.weight: Font.DemiBold
                     }
 
                     Text {
@@ -72,7 +147,10 @@ PopupWindow {
                             calendar.displayedMonth,
                             "yyyy"
                         )
-                        color: "#999EAB"
+
+                        color: calendar.mutedColor
+
+                        font.family: calendar.uiFont
                         font.pixelSize: 13
                     }
                 }
@@ -81,95 +159,129 @@ PopupWindow {
                     Layout.fillWidth: true
                 }
 
+                // ================= PREVIOUS MONTH =================
+
                 Rectangle {
-                    width: 32
-                    height: 32
-                    radius: 10
-                    color: "#252D3A"
+                    id: previousButton
+
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+
+                    radius: 11
+
+                    color: previousMouse.containsMouse
+                        ? calendar.hoverColor
+                        : calendar.surface
 
                     Text {
                         anchors.centerIn: parent
+
                         text: "‹"
-                        color: "white"
-                        font.pixelSize: 23
+                        color: calendar.textColor
+                        font.pixelSize: 25
                     }
 
                     MouseArea {
+                        id: previousMouse
+
                         anchors.fill: parent
+
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
 
-                        onClicked: {
-                            calendar.displayedMonth = new Date(
-                                calendar.displayedMonth.getFullYear(),
-                                calendar.displayedMonth.getMonth() - 1,
-                                1
-                            )
-                        }
+                        onClicked: calendar.changeMonth(-1)
                     }
                 }
 
+                // ================= NEXT MONTH =================
+
                 Rectangle {
-                    width: 32
-                    height: 32
-                    radius: 10
-                    color: "#252D3A"
+                    id: nextButton
+
+                    Layout.preferredWidth: 34
+                    Layout.preferredHeight: 34
+
+                    radius: 11
+
+                    color: nextMouse.containsMouse
+                        ? calendar.hoverColor
+                        : calendar.surface
 
                     Text {
                         anchors.centerIn: parent
+
                         text: "›"
-                        color: "white"
-                        font.pixelSize: 23
+                        color: calendar.textColor
+                        font.pixelSize: 25
                     }
 
                     MouseArea {
+                        id: nextMouse
+
                         anchors.fill: parent
+
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
 
-                        onClicked: {
-                            calendar.displayedMonth = new Date(
-                                calendar.displayedMonth.getFullYear(),
-                                calendar.displayedMonth.getMonth() + 1,
-                                1
-                            )
-                        }
+                        onClicked: calendar.changeMonth(1)
                     }
                 }
             }
 
-            // WEEKDAYS
+            // ================= SEPARATOR =================
+
+            Rectangle {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 1
+
+                color: calendar.borderColor
+            }
+
+            // ================= WEEKDAYS =================
 
             GridLayout {
                 Layout.fillWidth: true
+
                 columns: 7
                 columnSpacing: 0
+                rowSpacing: 0
 
                 Repeater {
                     model: [
-                        "Sun", "Mon", "Tue", "Wed",
-                        "Thu", "Fri", "Sat"
+                        "Sun", "Mon", "Tue",
+                        "Wed", "Thu", "Fri", "Sat"
                     ]
 
                     delegate: Text {
                         required property string modelData
 
                         Layout.fillWidth: true
-                        horizontalAlignment: Text.AlignHCenter
+                        Layout.preferredHeight: 24
 
                         text: modelData
-                        color: "#929BAA"
+
+                        color: calendar.mutedColor
+
+                        font.family: calendar.uiFont
                         font.pixelSize: 11
-                        font.bold: true
+                        font.weight: Font.Medium
+
+                        horizontalAlignment: Text.AlignHCenter
+                        verticalAlignment: Text.AlignVCenter
                     }
                 }
             }
 
-            // CALENDAR DAYS
+            // ================= DAYS GRID =================
 
             GridLayout {
                 Layout.fillWidth: true
+                Layout.fillHeight: true
+
                 columns: 7
-                rowSpacing: 5
+
                 columnSpacing: 0
+                rowSpacing: 3
 
                 Repeater {
                     model: 42
@@ -180,7 +292,7 @@ PopupWindow {
                         required property int index
 
                         Layout.fillWidth: true
-                        Layout.preferredHeight: 34
+                        Layout.fillHeight: true
 
                         readonly property int day:
                             index - calendar.firstDay + 1
@@ -198,30 +310,46 @@ PopupWindow {
 
                         readonly property bool today:
                             validDay &&
-                            dateValue.getFullYear() === new Date().getFullYear() &&
-                            dateValue.getMonth() === new Date().getMonth() &&
-                            dateValue.getDate() === new Date().getDate()
+                            calendar.sameDate(
+                                dateValue,
+                                calendar.todayDate
+                            )
 
                         readonly property bool selected:
                             validDay &&
-                            dateValue.getFullYear() === calendar.selectedDate.getFullYear() &&
-                            dateValue.getMonth() === calendar.selectedDate.getMonth() &&
-                            dateValue.getDate() === calendar.selectedDate.getDate()
+                            calendar.sameDate(
+                                dateValue,
+                                calendar.selectedDate
+                            )
 
                         Rectangle {
                             anchors.centerIn: parent
-                            width: 32
-                            height: 32
-                            radius: 11
+
+                            width: 34
+                            height: 34
+
+                            radius: 12
                             visible: dayCell.validDay
 
                             color: dayCell.selected
-                                ? "#A78BFA"
-                                : dayCell.today
-                                    ? "#394052"
-                                    : dayMouse.containsMouse
-                                        ? "#30394A"
+                                ? calendar.accent
+                                : dayMouse.containsMouse
+                                    ? calendar.hoverColor
+                                    : dayCell.today
+                                        ? calendar.surface
                                         : "transparent"
+
+                            border.width:
+                                dayCell.today && !dayCell.selected
+                                    ? 1 : 0
+
+                            border.color: calendar.accent
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 120
+                                }
+                            }
 
                             Text {
                                 anchors.centerIn: parent
@@ -232,11 +360,15 @@ PopupWindow {
 
                                 color: dayCell.selected
                                     ? "#141923"
-                                    : "#FFFFFF"
+                                    : calendar.textColor
 
-                                font.pixelSize: 12
-                                font.bold:
-                                    dayCell.today || dayCell.selected
+                                font.family: calendar.uiFont
+                                font.pixelSize: 13
+
+                                font.weight: dayCell.today
+                                    || dayCell.selected
+                                    ? Font.DemiBold
+                                    : Font.Normal
                             }
                         }
 
@@ -244,8 +376,9 @@ PopupWindow {
                             id: dayMouse
 
                             anchors.fill: parent
-                            hoverEnabled: true
+
                             enabled: dayCell.validDay
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
 
                             onClicked: {
@@ -257,27 +390,30 @@ PopupWindow {
                 }
             }
 
-            Item {
-                Layout.fillHeight: true
-            }
-
-            // FOOTER
+            // ================= FOOTER =================
 
             Rectangle {
                 Layout.fillWidth: true
-                height: 42
-                radius: 12
-                color: "#202938"
+                Layout.preferredHeight: 44
+
+                radius: 13
+                color: calendar.surface
 
                 RowLayout {
                     anchors.fill: parent
+
                     anchors.leftMargin: 12
-                    anchors.rightMargin: 12
+                    anchors.rightMargin: 8
+
+                    spacing: 10
 
                     Text {
                         text: "󰃭"
-                        color: "#A78BFA"
-                        font.pixelSize: 17
+
+                        color: calendar.accent
+
+                        font.family: calendar.iconFont
+                        font.pixelSize: 19
                     }
 
                     Text {
@@ -288,23 +424,47 @@ PopupWindow {
                             "ddd, dd MMM yyyy"
                         )
 
-                        color: "#D8DCE5"
-                        font.pixelSize: 11
+                        color: calendar.textColor
+
+                        font.family: calendar.uiFont
+                        font.pixelSize: 12
+
+                        elide: Text.ElideRight
                     }
 
-                    Text {
-                        text: "Today"
-                        color: "#A78BFA"
-                        font.pixelSize: 11
+                    Rectangle {
+                        Layout.preferredWidth: 55
+                        Layout.preferredHeight: 28
+
+                        radius: 9
+
+                        color: todayMouse.containsMouse
+                            ? calendar.accent
+                            : calendar.hoverColor
+
+                        Text {
+                            anchors.centerIn: parent
+
+                            text: "Today"
+
+                            color: todayMouse.containsMouse
+                                ? "#141923"
+                                : calendar.accent
+
+                            font.family: calendar.uiFont
+                            font.pixelSize: 11
+                            font.weight: Font.Medium
+                        }
 
                         MouseArea {
+                            id: todayMouse
+
                             anchors.fill: parent
+
+                            hoverEnabled: true
                             cursorShape: Qt.PointingHandCursor
 
-                            onClicked: {
-                                calendar.displayedMonth = new Date()
-                                calendar.selectedDate = new Date()
-                            }
+                            onClicked: calendar.goToday()
                         }
                     }
                 }

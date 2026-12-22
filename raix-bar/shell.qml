@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Layouts
 import Quickshell
@@ -21,25 +20,21 @@ PanelWindow {
     }
 
     margins {
-        top: 7
+        top: 2
         left: 14
         right: 14
     }
 
     exclusiveZone: 50
 
-    // ========================================
-    // THEME
-    // ========================================
+    // ================= THEME =================
 
     readonly property color glass: Qt.rgba(1, 1, 1, 0.08)
     readonly property color foreground: "#FFFFFF"
     readonly property color muted: "#CCCCCC"
     readonly property color separatorColor: "#40FFFFFF"
 
-    // ========================================
-    // FONTS
-    // ========================================
+    // ================= FONTS =================
 
     readonly property string barFont: "JetBrainsMono Nerd Font"
     readonly property string iconFont: "JetBrainsMono Nerd Font"
@@ -49,9 +44,7 @@ PanelWindow {
     readonly property int iconSize: 16
     readonly property int logoSize: 23
 
-    // ========================================
-    // DESIGN
-    // ========================================
+    // ================= DESIGN =================
 
     readonly property int barHeight: 36
     readonly property int padding: 10
@@ -59,9 +52,13 @@ PanelWindow {
     readonly property int iconSpacing: 4
     readonly property int trayIconSize: 18
 
-    // ========================================
-    // ICONS
-    // ========================================
+    // NEW: Maximum application title width
+    readonly property int maxTitleWidth: 180
+
+    // NEW: Minimum gap between blocks
+    readonly property int blockGap: 12
+
+    // ================= ICONS =================
 
     property string logoIcon: "󱄅"
 
@@ -71,9 +68,7 @@ PanelWindow {
     readonly property string tempIcon: ""
     readonly property string batteryIcon: "󰁹"
 
-    // ========================================
-    // LIVE VARIABLES
-    // ========================================
+    // ================= LIVE VARIABLES =================
 
     property var now: new Date()
 
@@ -81,9 +76,7 @@ PanelWindow {
     property string ramUsage: "--%"
     property string cpuTemp: "--°C"
 
-    // ========================================
-    // CLOCK
-    // ========================================
+    // ================= CLOCK =================
 
     Timer {
         interval: 1000
@@ -93,9 +86,7 @@ PanelWindow {
         onTriggered: root.now = new Date()
     }
 
-    // ========================================
-    // SYSTEM STATS
-    // ========================================
+    // ================= SYSTEM STATS =================
 
     Process {
         id: statsProcess
@@ -140,7 +131,7 @@ PanelWindow {
 
             for file in /sys/class/hwmon/hwmon*/temp1_input; do
                 if [ -r "$file" ]; then
-                    read -r name < "\${file%/*}/name"
+                    read -r name < "$(dirname "$file")/name"
 
                     if [ "$name" = "coretemp" ] || [ "$name" = "k10temp" ]; then
                         read -r rawTemp < "$file"
@@ -161,6 +152,7 @@ PanelWindow {
                 if (parts.length === 3) {
                     root.cpuUsage = parts[0] + "%"
                     root.ramUsage = parts[1] + "%"
+
                     root.cpuTemp = parts[2] === "--"
                         ? "--°C"
                         : parts[2] + "°C"
@@ -181,10 +173,8 @@ PanelWindow {
         }
     }
 
-    // ========================================
-    // LEFT BLOCK
-    // LOGO + WORKSPACES + APP
-    // ========================================
+    // ================= LEFT BLOCK =================
+    // Logo + Workspaces + Active Application
 
     Rectangle {
         id: leftBlock
@@ -192,7 +182,15 @@ PanelWindow {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
 
-        width: leftRow.implicitWidth + root.padding * 2
+        // FIX: Prevent left block from expanding
+        width: Math.min(
+            leftRow.implicitWidth + root.padding * 2,
+            Math.max(
+                0,
+                centerBlock.x - root.blockGap
+            )
+        )
+
         height: root.barHeight
         radius: height / 2
 
@@ -200,24 +198,37 @@ PanelWindow {
         border.width: 0
         antialiasing: true
 
+        clip: true
+
         RowLayout {
             id: leftRow
 
-            anchors.centerIn: parent
+            anchors.left: parent.left
+            anchors.leftMargin: root.padding
+            anchors.verticalCenter: parent.verticalCenter
+
             spacing: root.itemSpacing
+
+            // LOGO
 
             Text {
                 text: root.logoIcon
                 color: root.foreground
+
                 font.family: root.logoFont
                 font.pixelSize: root.logoSize
             }
 
+            // SEPARATOR
+
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
+
                 color: root.separatorColor
             }
+
+            // WORKSPACES
 
             Row {
                 spacing: 5
@@ -226,6 +237,8 @@ PanelWindow {
                     model: Hyprland.workspaces
 
                     delegate: Item {
+                        id: workspaceItem
+
                         required property var modelData
 
                         width: modelData.active ? 26 : 12
@@ -241,19 +254,25 @@ PanelWindow {
                         Rectangle {
                             anchors.centerIn: parent
 
-                            width: modelData.active ? 22 : 7
-                            height: modelData.active ? 9 : 7
+                            width: workspaceItem.modelData.active
+                                ? 22 : 7
+
+                            height: workspaceItem.modelData.active
+                                ? 9 : 7
+
                             radius: 10
 
-                            color: modelData.active
+                            color: workspaceItem.modelData.active
                                 ? root.foreground
                                 : "#777777"
 
-                            opacity: modelData.active ? 1 : 0.6
+                            opacity: workspaceItem.modelData.active
+                                ? 1 : 0.6
 
                             Behavior on width {
                                 NumberAnimation {
                                     duration: 180
+                                    easing.type: Easing.OutCubic
                                 }
                             }
                         }
@@ -262,20 +281,30 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
 
-                            onClicked: modelData.activate()
+                            onClicked: {
+                                workspaceItem.modelData.activate()
+                            }
                         }
                     }
                 }
             }
 
+            // ACTIVE WINDOW SEPARATOR
+
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
+
                 color: root.separatorColor
+
                 visible: Hyprland.activeToplevel !== null
             }
 
+            // FIX: ACTIVE APPLICATION TITLE
+
             Text {
+                id: activeWindowTitle
+
                 visible: Hyprland.activeToplevel !== null
 
                 text: Hyprland.activeToplevel
@@ -283,30 +312,49 @@ PanelWindow {
                     : ""
 
                 color: root.foreground
+
                 font.family: root.barFont
                 font.pixelSize: root.fontSize
+
+                // Limit title width
+                Layout.preferredWidth: Math.min(
+                    implicitWidth,
+                    root.maxTitleWidth
+                )
+
+                Layout.minimumWidth: 0
+
                 elide: Text.ElideRight
                 maximumLineCount: 1
+                wrapMode: Text.NoWrap
             }
         }
     }
 
-    // ========================================
-    // CENTER BLOCK
-    // CLOCK + DATE
-    // ========================================
+    // ================= CENTER BLOCK =================
+    // Clock + Date
 
     Rectangle {
         id: centerBlock
 
-        anchors.horizontalCenter: parent.horizontalCenter
         anchors.verticalCenter: parent.verticalCenter
 
         width: centerRow.implicitWidth + root.padding * 2
         height: root.barHeight
-        radius: height / 2
+
+        // Keep centered when possible.
+        // Move slightly left if right block needs space.
+
+        x: Math.max(
+            0,
+            Math.min(
+                (root.width - width) / 2,
+                rightBlock.x - width - root.blockGap
+            )
+        )
 
         color: root.glass
+        radius: height / 2
         border.width: 0
         antialiasing: true
 
@@ -319,37 +367,47 @@ PanelWindow {
             Text {
                 text: root.clockIcon
                 color: root.foreground
+
                 font.family: root.iconFont
                 font.pixelSize: root.iconSize
             }
 
             Text {
                 text: Qt.formatDateTime(root.now, "hh:mm")
+
                 color: root.foreground
+
                 font.family: root.barFont
                 font.pixelSize: root.fontSize
                 font.weight: Font.DemiBold
             }
 
             Rectangle {
-                width: 1
-                height: 16
+                Layout.preferredWidth: 1
+                Layout.preferredHeight: 16
+
                 color: root.separatorColor
             }
 
             Text {
-                text: Qt.formatDateTime(root.now, "ddd, dd MMM")
+                text: Qt.formatDateTime(
+                    root.now,
+                    "ddd, dd MMM"
+                )
+
                 color: root.muted
+
                 font.family: root.barFont
                 font.pixelSize: root.fontSize
             }
         }
 
-        // CLOCK CLICK AREA
+        // CALENDAR BUTTON
 
         MouseArea {
             anchors.fill: parent
             z: 10
+
             cursorShape: Qt.PointingHandCursor
 
             onClicked: {
@@ -358,10 +416,8 @@ PanelWindow {
         }
     }
 
-    // ========================================
-    // RIGHT BLOCK
-    // SYSTEM STATUS
-    // ========================================
+    // ================= RIGHT BLOCK =================
+    // System Status + Tray + Power
 
     Rectangle {
         id: rightBlock
@@ -371,9 +427,10 @@ PanelWindow {
 
         width: rightRow.implicitWidth + root.padding * 2
         height: root.barHeight
-        radius: height / 2
 
+        radius: height / 2
         color: root.glass
+
         border.width: 0
         antialiasing: true
 
@@ -391,6 +448,7 @@ PanelWindow {
                 Text {
                     text: root.cpuIcon
                     color: root.foreground
+
                     font.family: root.iconFont
                     font.pixelSize: root.iconSize
                 }
@@ -398,6 +456,7 @@ PanelWindow {
                 Text {
                     text: root.cpuUsage
                     color: root.foreground
+
                     font.family: root.barFont
                     font.pixelSize: root.fontSize
                 }
@@ -411,6 +470,7 @@ PanelWindow {
                 Text {
                     text: root.ramIcon
                     color: root.foreground
+
                     font.family: root.iconFont
                     font.pixelSize: root.iconSize
                 }
@@ -418,6 +478,7 @@ PanelWindow {
                 Text {
                     text: root.ramUsage
                     color: root.foreground
+
                     font.family: root.barFont
                     font.pixelSize: root.fontSize
                 }
@@ -431,6 +492,7 @@ PanelWindow {
                 Text {
                     text: root.tempIcon
                     color: root.foreground
+
                     font.family: root.iconFont
                     font.pixelSize: root.iconSize
                 }
@@ -438,14 +500,18 @@ PanelWindow {
                 Text {
                     text: root.cpuTemp
                     color: root.foreground
+
                     font.family: root.barFont
                     font.pixelSize: root.fontSize
                 }
             }
 
+            // SEPARATOR
+
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
+
                 color: root.separatorColor
             }
 
@@ -472,6 +538,8 @@ PanelWindow {
                     model: SystemTray.items
 
                     delegate: Item {
+                        id: trayItem
+
                         required property var modelData
 
                         Layout.preferredWidth: root.trayIconSize
@@ -479,7 +547,9 @@ PanelWindow {
 
                         Image {
                             anchors.fill: parent
-                            source: modelData.icon
+
+                            source: trayItem.modelData.icon
+
                             fillMode: Image.PreserveAspectFit
                             smooth: true
                         }
@@ -487,7 +557,10 @@ PanelWindow {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: modelData.activate()
+
+                            onClicked: {
+                                trayItem.modelData.activate()
+                            }
                         }
                     }
                 }
@@ -497,11 +570,13 @@ PanelWindow {
 
             RowLayout {
                 visible: UPower.displayDevice.isLaptopBattery
+
                 spacing: root.iconSpacing
 
                 Text {
                     text: root.batteryIcon
                     color: root.foreground
+
                     font.family: root.iconFont
                     font.pixelSize: root.iconSize
                 }
@@ -512,6 +587,7 @@ PanelWindow {
                     ) + "%"
 
                     color: root.foreground
+
                     font.family: root.barFont
                     font.pixelSize: root.fontSize
                 }
@@ -532,14 +608,17 @@ PanelWindow {
 
                 Text {
                     anchors.centerIn: parent
+
                     text: "󰒓"
                     color: root.foreground
+
                     font.family: root.iconFont
                     font.pixelSize: root.iconSize
                 }
 
                 MouseArea {
                     anchors.fill: parent
+
                     cursorShape: Qt.PointingHandCursor
 
                     onClicked: {
@@ -551,9 +630,7 @@ PanelWindow {
         }
     }
 
-    // ========================================
-    // SEPARATE POPUP COMPONENTS
-    // ========================================
+    // ================= POPUP COMPONENTS =================
 
     Calendar {
         id: calendarPopup

@@ -281,7 +281,7 @@ ShellRoot {
         {
             name: "Lock",
             icon: "󰌾",
-            cmd: ["hyprlock"]
+            cmd: ["qs", "-c", "raix-lock"]
         },
         {
             name: "Log out",
