@@ -1,4 +1,3 @@
-
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
@@ -12,90 +11,213 @@ ShellRoot {
 
     // ================= CONFIG =================
 
-    property string wallpaperDir: Quickshell.env("HOME") + "/Pictures/wallpapers"
+    property string wallpaperDir:
+        Quickshell.env("HOME") + "/Pictures/wallpapers"
 
     property var wallpapers: []
-    property var monitors: []
 
     property string selectedWallpaper: ""
     property string currentWallpaper: ""
-    property string statusMessage: "Choose a wallpaper"
+    property string applyingWallpaper: ""
 
-    property int monitorIndex: 0
+    property string statusMessage: "Loading wallpapers..."
+
     property bool applying: false
+    property bool scanning: false
+    property bool querying: false
 
-    readonly property color bg: "#ed111722"
-    readonly property color surface: "#202838"
-    readonly property color card: "#263244"
-    readonly property color hover: "#34445a"
-    readonly property color accent: "#b7a5ed"
-    readonly property color muted: "#929daf"
+    readonly property color bg: "#f0151924"
+    readonly property color surface: "#202633"
+    readonly property color card: "#262e3d"
+    readonly property color hover: "#343d50"
+
+    readonly property color accent: "#b9a5f5"
+    readonly property color accentDark: "#44395e"
+
+    readonly property color muted: "#929caf"
     readonly property color textColor: "#edf0f7"
+    readonly property color borderColor: "#354052"
 
-    // ================= FUNCTIONS =================
+    readonly property color success: "#8cdbb3"
 
-    function scanWallpapers() {
-        statusMessage = "Scanning wallpapers..."
-        scanProcess.running = true
+    readonly property string uiFont: "Inter"
+    readonly property string iconFont: "JetBrainsMono Nerd Font"
+
+    // ================= HELPERS =================
+
+    function fileName(path) {
+        if (!path || path === "")
+            return "No wallpaper selected"
+
+        return path.split("/").pop()
+    }
+
+    function imageUrl(path) {
+        if (!path || path === "")
+            return ""
+
+        return "file://" + path.split("/")
+            .map(function(part) {
+                return encodeURIComponent(part)
+            })
+            .join("/")
+    }
+
+    function syncSelection() {
+        if (scanning || querying)
+            return
+
+        if (currentWallpaper !== "" &&
+            wallpapers.includes(currentWallpaper)) {
+
+            selectedWallpaper = currentWallpaper
+
+            statusMessage = "Current wallpaper selected"
+
+            wallpaperGrid.positionViewAtIndex(
+                wallpapers.indexOf(currentWallpaper),
+                GridView.Contain
+            )
+
+        } else if (wallpapers.length > 0) {
+
+            if (!wallpapers.includes(selectedWallpaper))
+                selectedWallpaper = wallpapers[0]
+
+            statusMessage = wallpapers.length +
+                " wallpapers found"
+
+        } else {
+
+            selectedWallpaper = ""
+            statusMessage = "No wallpapers found"
+        }
     }
 
     function selectWallpaper(path) {
+        if (applying)
+            return
+
         selectedWallpaper = path
-        statusMessage = "Wallpaper selected"
+
+        if (path === currentWallpaper)
+            statusMessage = "Currently active wallpaper"
+        else
+            statusMessage = "Wallpaper selected"
     }
 
     function addWallpaper(path) {
-        if (!path || path.length === 0)
+        if (!path || path === "")
             return
 
-        if (!wallpapers.includes(path))
-            wallpapers = [...wallpapers, path]
+        if (!wallpapers.includes(path)) {
+            var updated = wallpapers.slice()
+
+            updated.unshift(path)
+
+            wallpapers = updated
+        }
 
         selectWallpaper(path)
     }
 
-    function applyWallpaper() {
-        if (selectedWallpaper === "") {
-            statusMessage = "Select a wallpaper first"
-            return
-        }
+    // ================= REFRESH =================
 
-        if (applying)
+    function refreshWallpapers() {
+        if (scanning || querying || applying)
             return
 
-        applying = true
-        monitors = []
-        monitorIndex = 0
+        statusMessage = "Refreshing library..."
 
-        statusMessage = "Detecting monitors..."
-        monitorProcess.running = true
+        scanning = true
+        querying = true
+
+        scanProcess.running = true
+        queryProcess.running = true
     }
 
-    function applyNextMonitor() {
-        if (monitorIndex >= monitors.length) {
-            applying = false
-            currentWallpaper = selectedWallpaper
-            statusMessage = "Wallpaper applied successfully"
+    // ================= APPLY =================
+
+    function applyWallpaper() {
+        if (selectedWallpaper === "" || applying)
+            return
+
+        if (selectedWallpaper === currentWallpaper) {
+            statusMessage = "Wallpaper is already active"
             return
         }
 
-        statusMessage = "Applying to " + monitors[monitorIndex]
+        applying = true
+        applyingWallpaper = selectedWallpaper
+
+        statusMessage = "Applying wallpaper..."
 
         applyProcess.command = [
-            "hyprctl",
-            "hyprpaper",
-            "wallpaper",
-            monitors[monitorIndex] + "," + selectedWallpaper + ",cover"
+            "awww",
+            "img",
+            applyingWallpaper,
+            "--transition-type", "grow",
+            "--transition-duration", "1.5",
+            "--transition-fps", "60"
         ]
 
         applyProcess.running = true
     }
 
     function closeSelector() {
-        wallpaperWindow.visible = false
+        Qt.quit()
     }
 
-    // ================= SCAN WALLPAPERS =================
+    // ================= QUERY CURRENT WALLPAPER =================
+
+    Process {
+        id: queryProcess
+
+        command: ["awww", "query"]
+
+        stdout: StdioCollector {
+            id: queryOutput
+
+            onStreamFinished: {
+                var output = queryOutput.text.trim()
+
+                var lines = output.split("\n")
+
+                var found = ""
+
+                for (var i = 0; i < lines.length; i++) {
+
+                    var match = lines[i].match(
+                        /currently displaying:\s*image:\s*(.*)/
+                    )
+
+                    if (match && match[1]) {
+                        found = match[1].trim()
+                        break
+                    }
+                }
+
+                root.currentWallpaper = found
+            }
+        }
+
+        stderr: StdioCollector {
+            id: queryError
+        }
+
+        onExited: function(exitCode) {
+            root.querying = false
+
+            if (exitCode !== 0) {
+                root.currentWallpaper = ""
+                root.statusMessage = "Awww daemon not connected"
+            }
+
+            root.syncSelection()
+        }
+    }
+
+    // ================= SCAN LIBRARY =================
 
     Process {
         id: scanProcess
@@ -112,107 +234,82 @@ ShellRoot {
             "-o", "-iname", "*.webp",
             "-o", "-iname", "*.bmp",
             "-o", "-iname", "*.avif",
-            ")"
+            ")",
+            "-print0"
         ]
 
         stdout: StdioCollector {
             id: scanOutput
 
             onStreamFinished: {
-                var result = scanOutput.text.trim()
+                var result = scanOutput.text
 
-                if (result.length === 0) {
-                    root.wallpapers = []
-                    root.statusMessage = "No wallpapers found"
-                    return
-                }
-
-                var paths = result.split("\n")
+                var paths = result.split("\0")
+                    .filter(function(path) {
+                        return path.length > 0
+                    })
 
                 paths.sort(function(a, b) {
-                    return a.toLowerCase().localeCompare(b.toLowerCase())
+                    return a.toLowerCase()
+                        .localeCompare(b.toLowerCase())
                 })
 
                 root.wallpapers = paths
-
-                if (root.selectedWallpaper === "" && paths.length > 0)
-                    root.selectedWallpaper = paths[0]
-
-                root.statusMessage = paths.length + " wallpapers found"
             }
         }
 
         onExited: function(exitCode) {
-            if (exitCode !== 0)
-                root.statusMessage = "Could not scan wallpaper folder"
-        }
-    }
+            root.scanning = false
 
-    // ================= MONITOR DETECTION =================
-
-    Process {
-        id: monitorProcess
-
-        command: ["hyprctl", "-j", "monitors"]
-
-        stdout: StdioCollector {
-            id: monitorOutput
-
-            onStreamFinished: {
-                try {
-                    var data = JSON.parse(monitorOutput.text)
-
-                    root.monitors = []
-
-                    for (var i = 0; i < data.length; i++)
-                        root.monitors.push(data[i].name)
-
-                    if (root.monitors.length === 0) {
-                        root.applying = false
-                        root.statusMessage = "No monitors detected"
-                        return
-                    }
-
-                    root.monitorIndex = 0
-                    root.applyNextMonitor()
-
-                } catch (error) {
-                    root.applying = false
-                    root.statusMessage = "Monitor detection failed"
-                }
-            }
-        }
-
-        onExited: function(exitCode) {
             if (exitCode !== 0) {
-                root.applying = false
-                root.statusMessage = "Hyprland monitor query failed"
+                root.statusMessage =
+                    "Could not scan wallpaper folder"
             }
+
+            root.syncSelection()
         }
     }
 
-    // ================= APPLY WALLPAPER =================
+    // ================= APPLY PROCESS =================
 
     Process {
         id: applyProcess
-
-        stdout: StdioCollector {
-            id: applyOutput
-        }
 
         stderr: StdioCollector {
             id: applyError
         }
 
         onExited: function(exitCode) {
+            root.applying = false
+
             if (exitCode === 0) {
-                root.monitorIndex++
-                root.applyNextMonitor()
+
+                root.currentWallpaper =
+                    root.applyingWallpaper
+
+                root.selectedWallpaper =
+                    root.applyingWallpaper
+
+                root.statusMessage =
+                    "Wallpaper applied successfully"
+
+                closeTimer.start()
+
             } else {
-                root.applying = false
-                root.statusMessage = "Apply failed: " + applyError.text
+
+                root.statusMessage =
+                    "Apply failed: " + applyError.text.trim()
             }
         }
+    }
+
+    Timer {
+        id: closeTimer
+
+        interval: 450
+        repeat: false
+
+        onTriggered: root.closeSelector()
     }
 
     // ================= FILE DIALOG =================
@@ -221,6 +318,7 @@ ShellRoot {
         id: fileDialog
 
         title: "Choose Wallpaper"
+
         fileMode: FileDialog.OpenFile
 
         nameFilters: [
@@ -228,60 +326,90 @@ ShellRoot {
         ]
 
         onAccepted: {
-            root.addWallpaper(selectedFile.toLocalFile())
+            root.addWallpaper(
+                selectedFile.toLocalFile()
+            )
         }
     }
 
-    // ==================================================
-    // WINDOW - SAME STRUCTURE AS RAIX LAUNCHER
-    // ==================================================
+    // ================= MAIN WINDOW =================
 
     PanelWindow {
         id: wallpaperWindow
 
         visible: true
 
-        implicitWidth: 900
-        implicitHeight: 650
+        implicitWidth: 960
+        implicitHeight: 660
 
         anchors {
             bottom: true
         }
 
-        margins.bottom: 55
+        margins.bottom: 60
 
         color: "transparent"
 
         exclusionMode: ExclusionMode.Ignore
 
         WlrLayershell.layer: WlrLayer.Overlay
-        WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-        // ================= KEYBOARD =================
+        WlrLayershell.keyboardFocus:
+            WlrKeyboardFocus.Exclusive
 
         Item {
             anchors.fill: parent
+
             focus: true
 
-            Keys.onEscapePressed: {
+            Keys.onEscapePressed:
                 root.closeSelector()
-            }
         }
 
-        // ================= MAIN PANEL =================
+        // ================= MAIN BACKGROUND =================
 
         Rectangle {
             id: mainPanel
 
             anchors.fill: parent
 
-            radius: 22
+            radius: 24
             color: root.bg
 
             border.width: 1
-            border.color: "#354158"
+            border.color: root.borderColor
 
             clip: true
+
+            // Top accent line
+
+            Rectangle {
+                anchors.top: parent.top
+                anchors.horizontalCenter: parent.horizontalCenter
+
+                width: 180
+                height: 2
+                radius: 2
+
+                gradient: Gradient {
+                    orientation: Gradient.Horizontal
+
+                    GradientStop {
+                        position: 0
+                        color: "transparent"
+                    }
+
+                    GradientStop {
+                        position: 0.5
+                        color: root.accent
+                    }
+
+                    GradientStop {
+                        position: 1
+                        color: "transparent"
+                    }
+                }
+            }
 
             ColumnLayout {
                 anchors.fill: parent
@@ -296,16 +424,23 @@ ShellRoot {
                     spacing: 12
 
                     Rectangle {
-                        width: 42
-                        height: 42
-                        radius: 14
-                        color: "#302c45"
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 48
+
+                        radius: 15
+                        color: root.accentDark
+
+                        border.color: "#62547e"
 
                         Text {
                             anchors.centerIn: parent
-                            text: "◈"
+
+                            text: "󰸉"
+
+                            font.family: root.iconFont
+                            font.pixelSize: 26
+
                             color: root.accent
-                            font.pixelSize: 25
                         }
                     }
 
@@ -314,15 +449,21 @@ ShellRoot {
 
                         Text {
                             text: "Wallpaper Studio"
-                            color: root.textColor
-                            font.pixelSize: 21
+
+                            font.family: root.uiFont
+                            font.pixelSize: 23
                             font.weight: Font.DemiBold
+
+                            color: root.textColor
                         }
 
                         Text {
-                            text: "Choose your desktop background"
-                            color: root.muted
+                            text: "Raix Desktop • Awww"
+
+                            font.family: root.uiFont
                             font.pixelSize: 12
+
+                            color: root.muted
                         }
                     }
 
@@ -330,23 +471,67 @@ ShellRoot {
                         Layout.fillWidth: true
                     }
 
+                    // Connected status
+
                     Rectangle {
-                        width: 36
-                        height: 36
+                        Layout.preferredWidth: 92
+                        Layout.preferredHeight: 28
+
+                        radius: 10
+                        color: "#263b35"
+
+                        visible: root.currentWallpaper !== ""
+
+                        RowLayout {
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Rectangle {
+                                width: 7
+                                height: 7
+                                radius: 4
+
+                                color: root.success
+                            }
+
+                            Text {
+                                text: "Active"
+
+                                font.family: root.uiFont
+                                font.pixelSize: 11
+
+                                color: root.success
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
+
                         radius: 12
-                        color: closeMouse.containsMouse ? "#503c50" : root.card
+
+                        color: closeMouse.containsMouse
+                            ? "#533642"
+                            : root.card
 
                         Text {
                             anchors.centerIn: parent
+
                             text: "×"
+                            font.pixelSize: 25
+
                             color: root.textColor
-                            font.pixelSize: 23
                         }
 
                         MouseArea {
                             id: closeMouse
+
                             anchors.fill: parent
+
                             hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+
                             onClicked: root.closeSelector()
                         }
                     }
@@ -356,71 +541,122 @@ ShellRoot {
 
                 Rectangle {
                     Layout.fillWidth: true
-                    Layout.preferredHeight: 185
+                    Layout.preferredHeight: 200
 
-                    radius: 16
+                    radius: 17
                     color: root.surface
+
+                    border.width: 1
+                    border.color: root.borderColor
+
                     clip: true
 
                     Image {
                         anchors.fill: parent
 
-                        source: root.selectedWallpaper !== ""
-                                ? "file://" + root.selectedWallpaper
-                                : ""
+                        source: root.imageUrl(
+                            root.selectedWallpaper
+                        )
 
                         fillMode: Image.PreserveAspectCrop
+
                         asynchronous: true
-                        cache: false
+                        cache: true
+
+                        sourceSize.width: 1600
                     }
+
+                    // Bottom gradient
 
                     Rectangle {
                         anchors.left: parent.left
                         anchors.right: parent.right
                         anchors.bottom: parent.bottom
 
-                        height: 65
+                        height: 85
 
                         gradient: Gradient {
                             GradientStop {
-                                position: 0.0
+                                position: 0
                                 color: "transparent"
                             }
 
                             GradientStop {
-                                position: 1.0
-                                color: "#dd090d16"
+                                position: 1
+                                color: "#ee10131c"
                             }
                         }
                     }
 
-                    ColumnLayout {
+                    // Preview label
+
+                    Column {
                         anchors.left: parent.left
                         anchors.bottom: parent.bottom
 
-                        anchors.leftMargin: 17
-                        anchors.bottomMargin: 13
+                        anchors.margins: 16
 
-                        spacing: 3
+                        spacing: 4
 
                         Text {
-                            text: "SELECTED WALLPAPER"
-                            color: "#c9c1e9"
-                            font.pixelSize: 9
+                            text: root.selectedWallpaper !== "" &&
+                                  root.selectedWallpaper ===
+                                  root.currentWallpaper
+                                ? "CURRENT WALLPAPER"
+                                : "WALLPAPER PREVIEW"
+
+                            font.family: root.uiFont
+                            font.pixelSize: 10
                             font.weight: Font.Bold
+
+                            color: root.accent
                         }
 
                         Text {
-                            Layout.maximumWidth: 700
+                            width: 650
 
-                            text: root.selectedWallpaper !== ""
-                                  ? root.selectedWallpaper.split("/").pop()
-                                  : "No wallpaper selected"
+                            text: root.fileName(
+                                root.selectedWallpaper
+                            )
+
+                            font.family: root.uiFont
+                            font.pixelSize: 16
+                            font.weight: Font.DemiBold
 
                             color: "white"
-                            font.pixelSize: 13
-                            font.weight: Font.DemiBold
+
                             elide: Text.ElideMiddle
+                        }
+                    }
+
+                    // Current badge
+
+                    Rectangle {
+                        anchors.top: parent.top
+                        anchors.right: parent.right
+
+                        anchors.margins: 12
+
+                        width: 82
+                        height: 26
+
+                        radius: 9
+                        color: "#dd263b35"
+
+                        visible: root.selectedWallpaper !== "" &&
+                                 root.selectedWallpaper ===
+                                 root.currentWallpaper
+
+                        Text {
+                            anchors.centerIn: parent
+
+                            text: "✓ Current"
+
+                            color: root.success
+
+                            font.family: root.uiFont
+                            font.pixelSize: 11
+                            font.weight: Font.DemiBold
                         }
                     }
                 }
@@ -430,27 +666,36 @@ ShellRoot {
                 RowLayout {
                     Layout.fillWidth: true
 
+                    spacing: 10
+
                     Text {
-                        text: "Your Wallpapers"
-                        color: root.textColor
-                        font.pixelSize: 16
+                        text: "Wallpaper Library"
+
+                        font.family: root.uiFont
+                        font.pixelSize: 17
                         font.weight: Font.DemiBold
+
+                        color: root.textColor
                     }
 
                     Rectangle {
-                        radius: 8
-                        color: "#30364b"
+                        Layout.preferredWidth: countText.implicitWidth + 18
+                        Layout.preferredHeight: 24
 
-                        implicitWidth: countText.implicitWidth + 14
-                        implicitHeight: 23
+                        radius: 8
+                        color: root.card
 
                         Text {
                             id: countText
+
                             anchors.centerIn: parent
 
                             text: root.wallpapers.length + " images"
+
+                            font.family: root.uiFont
+                            font.pixelSize: 11
+
                             color: root.muted
-                            font.pixelSize: 10
                         }
                     }
 
@@ -459,26 +704,35 @@ ShellRoot {
                     }
 
                     Rectangle {
-                        width: 75
-                        height: 30
-                        radius: 9
+                        Layout.preferredWidth: 92
+                        Layout.preferredHeight: 32
+
+                        radius: 10
 
                         color: refreshMouse.containsMouse
-                               ? root.hover
-                               : "transparent"
+                            ? root.hover
+                            : root.card
 
                         Text {
                             anchors.centerIn: parent
-                            text: "↻  Refresh"
-                            color: root.muted
-                            font.pixelSize: 11
+
+                            text: "↻ Refresh"
+
+                            font.family: root.uiFont
+                            font.pixelSize: 12
+
+                            color: root.textColor
                         }
 
                         MouseArea {
                             id: refreshMouse
+
                             anchors.fill: parent
+
                             hoverEnabled: true
-                            onClicked: root.scanWallpapers()
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: root.refreshWallpapers()
                         }
                     }
                 }
@@ -489,121 +743,243 @@ ShellRoot {
                     Layout.fillWidth: true
                     Layout.fillHeight: true
 
-                    radius: 15
-                    color: "#801a2230"
+                    radius: 16
+                    color: "#80171d28"
+
+                    border.width: 1
+                    border.color: "#293344"
+
                     clip: true
 
                     GridView {
                         id: wallpaperGrid
 
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: 10
 
-                        cellWidth: 170
+                        cellWidth: width / 5
                         cellHeight: 112
 
                         model: root.wallpapers
+
                         clip: true
+
+                        boundsBehavior: Flickable.StopAtBounds
 
                         ScrollBar.vertical: ScrollBar {
                             policy: ScrollBar.AsNeeded
                         }
 
-                        delegate: Rectangle {
-                            id: wallpaperCard
+                        delegate: Item {
+                            id: delegateItem
 
                             required property string modelData
+                            required property int index
 
-                            width: 158
-                            height: 98
+                            width: wallpaperGrid.cellWidth
+                            height: wallpaperGrid.cellHeight
 
-                            radius: 12
+                            readonly property bool selected:
+                                root.selectedWallpaper === modelData
 
-                            color: root.selectedWallpaper === modelData
-                                   ? "#554b65"
-                                   : root.card
-
-                            border.width: root.selectedWallpaper === modelData ? 2 : 1
-
-                            border.color: root.selectedWallpaper === modelData
-                                          ? root.accent
-                                          : "#354158"
-
-                            clip: true
-
-                            Image {
-                                anchors.fill: parent
-
-                                source: "file://" + wallpaperCard.modelData
-                                fillMode: Image.PreserveAspectCrop
-                                asynchronous: true
-                                cache: false
-                            }
+                            readonly property bool current:
+                                root.currentWallpaper === modelData
 
                             Rectangle {
-                                anchors.left: parent.left
-                                anchors.right: parent.right
-                                anchors.bottom: parent.bottom
+                                id: wallpaperCard
 
-                                height: 28
-                                color: "#bb101722"
+                                anchors.fill: parent
+                                anchors.margins: 5
 
-                                Text {
+                                radius: 12
+
+                                color: root.card
+
+                                border.width: delegateItem.selected
+                                    ? 2 : 1
+
+                                border.color: delegateItem.selected
+                                    ? root.accent
+                                    : cardMouse.containsMouse
+                                      ? "#69758a"
+                                      : root.borderColor
+
+                                clip: true
+
+                                Image {
                                     anchors.fill: parent
-                                    anchors.leftMargin: 8
-                                    anchors.rightMargin: 8
+                                    anchors.margins: 2
 
-                                    verticalAlignment: Text.AlignVCenter
+                                    source: root.imageUrl(
+                                        delegateItem.modelData
+                                    )
 
-                                    text: wallpaperCard.modelData.split("/").pop()
+                                    fillMode: Image.PreserveAspectCrop
 
-                                    color: root.textColor
-                                    font.pixelSize: 9
-                                    elide: Text.ElideMiddle
+                                    asynchronous: true
+                                    cache: true
+
+                                    sourceSize.width: 320
+                                    sourceSize.height: 200
                                 }
-                            }
 
-                            Rectangle {
-                                anchors.right: parent.right
-                                anchors.top: parent.top
-                                anchors.margins: 7
+                                // Filename background
 
-                                width: 19
-                                height: 19
-                                radius: 10
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.right: parent.right
+                                    anchors.bottom: parent.bottom
 
-                                color: root.accent
-                                visible: root.selectedWallpaper === modelData
+                                    height: 28
 
-                                Text {
-                                    anchors.centerIn: parent
-                                    text: "✓"
-                                    color: "#191724"
-                                    font.pixelSize: 12
-                                    font.weight: Font.Bold
+                                    color: "#dd151a25"
+
+                                    Text {
+                                        anchors.fill: parent
+
+                                        anchors.leftMargin: 8
+                                        anchors.rightMargin: 8
+
+                                        verticalAlignment:
+                                            Text.AlignVCenter
+
+                                        text: root.fileName(
+                                            delegateItem.modelData
+                                        )
+
+                                        font.family: root.uiFont
+                                        font.pixelSize: 10
+
+                                        color: root.textColor
+
+                                        elide: Text.ElideMiddle
+                                    }
                                 }
-                            }
 
-                            MouseArea {
-                                anchors.fill: parent
-                                hoverEnabled: true
+                                // Current wallpaper badge
 
-                                onClicked: {
-                                    root.selectWallpaper(wallpaperCard.modelData)
+                                Rectangle {
+                                    anchors.left: parent.left
+                                    anchors.top: parent.top
+
+                                    anchors.margins: 6
+
+                                    width: 52
+                                    height: 19
+
+                                    radius: 6
+                                    color: "#e0254034"
+
+                                    visible: delegateItem.current
+
+                                    Text {
+                                        anchors.centerIn: parent
+
+                                        text: "CURRENT"
+
+                                        font.family: root.uiFont
+                                        font.pixelSize: 8
+                                        font.weight: Font.Bold
+
+                                        color: root.success
+                                    }
+                                }
+
+                                // Selected indicator
+
+                                Rectangle {
+                                    anchors.right: parent.right
+                                    anchors.top: parent.top
+
+                                    anchors.margins: 6
+
+                                    width: 21
+                                    height: 21
+
+                                    radius: 11
+                                    color: root.accent
+
+                                    visible: delegateItem.selected
+
+                                    Text {
+                                        anchors.centerIn: parent
+
+                                        text: "✓"
+
+                                        font.pixelSize: 13
+                                        font.weight: Font.Bold
+
+                                        color: "#211a31"
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: cardMouse
+
+                                    anchors.fill: parent
+
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+
+                                    onClicked: {
+                                        root.selectWallpaper(
+                                            delegateItem.modelData
+                                        )
+                                    }
+
+                                    onDoubleClicked: {
+                                        root.selectWallpaper(
+                                            delegateItem.modelData
+                                        )
+
+                                        root.applyWallpaper()
+                                    }
                                 }
                             }
                         }
+                    }
+
+                    // Empty state
+
+                    Column {
+                        anchors.centerIn: parent
+
+                        spacing: 8
+
+                        visible: root.wallpapers.length === 0 &&
+                                 !root.scanning
 
                         Text {
-                            anchors.centerIn: parent
+                            anchors.horizontalCenter: parent.horizontalCenter
 
-                            visible: root.wallpapers.length === 0
+                            text: "󰸉"
 
-                            text: "No wallpapers found\nUse Browse to add images"
+                            font.family: root.iconFont
+                            font.pixelSize: 34
 
                             color: root.muted
-                            font.pixelSize: 13
-                            horizontalAlignment: Text.AlignHCenter
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+
+                            text: "No wallpapers found"
+
+                            font.family: root.uiFont
+                            font.pixelSize: 15
+
+                            color: root.textColor
+                        }
+
+                        Text {
+                            anchors.horizontalCenter: parent.horizontalCenter
+
+                            text: "Add images or use Browse"
+
+                            font.family: root.uiFont
+                            font.pixelSize: 12
+
+                            color: root.muted
                         }
                     }
                 }
@@ -612,6 +988,7 @@ ShellRoot {
 
                 RowLayout {
                     Layout.fillWidth: true
+
                     spacing: 10
 
                     Rectangle {
@@ -619,77 +996,123 @@ ShellRoot {
                         Layout.preferredHeight: 42
 
                         radius: 12
-                        color: "#202b3b"
+                        color: root.surface
 
-                        Text {
+                        border.width: 1
+                        border.color: root.borderColor
+
+                        RowLayout {
                             anchors.fill: parent
-                            anchors.leftMargin: 12
-                            anchors.rightMargin: 12
+                            anchors.margins: 10
 
-                            verticalAlignment: Text.AlignVCenter
+                            spacing: 8
 
-                            text: root.statusMessage
-                            color: root.muted
-                            font.pixelSize: 11
-                            elide: Text.ElideRight
+                            Rectangle {
+                                Layout.preferredWidth: 7
+                                Layout.preferredHeight: 7
+
+                                radius: 4
+
+                                color: root.applying
+                                    ? root.accent
+                                    : root.success
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+
+                                text: root.statusMessage
+
+                                font.family: root.uiFont
+                                font.pixelSize: 11
+
+                                color: root.muted
+
+                                elide: Text.ElideRight
+                            }
                         }
                     }
 
+                    // Browse button
+
                     Rectangle {
-                        Layout.preferredWidth: 95
+                        Layout.preferredWidth: 100
                         Layout.preferredHeight: 42
 
                         radius: 12
 
                         color: browseMouse.containsMouse
-                               ? root.hover
-                               : "#303a4c"
+                            ? root.hover
+                            : root.card
+
+                        border.width: 1
+                        border.color: root.borderColor
 
                         Text {
                             anchors.centerIn: parent
+
                             text: "Browse"
+
+                            font.family: root.uiFont
+                            font.pixelSize: 13
+                            font.weight: Font.Medium
+
                             color: root.textColor
-                            font.pixelSize: 12
-                            font.weight: Font.DemiBold
                         }
 
                         MouseArea {
                             id: browseMouse
+
                             anchors.fill: parent
+
                             hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+
+                            enabled: !root.applying
+
                             onClicked: fileDialog.open()
                         }
                     }
 
+                    // Apply button
+
                     Rectangle {
-                        Layout.preferredWidth: 135
+                        Layout.preferredWidth: 155
                         Layout.preferredHeight: 42
 
                         radius: 12
 
                         color: root.applying
-                               ? "#514a62"
-                               : applyMouse.containsMouse
-                                 ? "#c9b9f5"
-                                 : root.accent
+                            ? "#75668f"
+                            : applyMouse.containsMouse
+                              ? "#cbbafa"
+                              : root.accent
 
                         Text {
                             anchors.centerIn: parent
 
                             text: root.applying
-                                  ? "Applying..."
-                                  : "Apply Wallpaper"
+                                ? "Applying..."
+                                : "Apply Wallpaper"
 
-                            color: "#191724"
-                            font.pixelSize: 11
+                            font.family: root.uiFont
+                            font.pixelSize: 12
                             font.weight: Font.Bold
+
+                            color: "#211a31"
                         }
 
                         MouseArea {
                             id: applyMouse
+
                             anchors.fill: parent
+
                             hoverEnabled: true
-                            enabled: !root.applying
+                            cursorShape: Qt.PointingHandCursor
+
+                            enabled: !root.applying &&
+                                     root.selectedWallpaper !== ""
+
                             onClicked: root.applyWallpaper()
                         }
                     }
@@ -698,7 +1121,9 @@ ShellRoot {
         }
     }
 
+    // ================= STARTUP =================
+
     Component.onCompleted: {
-        scanWallpapers()
+        refreshWallpapers()
     }
 }

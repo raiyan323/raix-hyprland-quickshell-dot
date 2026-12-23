@@ -600,6 +600,31 @@ PanelWindow {
                 Layout.preferredHeight: 28
             }
 
+            // ================= CLIPBOARD BUTTON =================
+
+Item {
+    Layout.preferredWidth: 24
+    Layout.preferredHeight: 28
+
+    Text {
+        anchors.centerIn: parent
+        text: "󰅍"
+        color: root.foreground
+
+        font.family: root.iconFont
+        font.pixelSize: root.iconSize
+    }
+
+    MouseArea {
+        anchors.fill: parent
+        cursorShape: Qt.PointingHandCursor
+
+        onClicked: {
+            clipboardProcess.running = true
+        }
+    }
+}
+
             // QUICK SETTINGS BUTTON
 
             Item {
@@ -629,6 +654,20 @@ PanelWindow {
             }
         }
     }
+
+    Process {
+    id: clipboardProcess
+
+    command: [
+        "qs",
+        "-c",
+        "raix-clipboard",
+        "ipc",
+        "call",
+        "clipboard",
+        "toggle"
+    ]
+}
 
     // ================= POPUP COMPONENTS =================
 
