@@ -1,0 +1,13 @@
+{
+  "barColor": "#ffffff",
+  "barOpacity": 0.07,
+  "fontColor": "#e4e8ef",
+  "fontSize": 14,
+  "fontFamily": "JetBrainsMono Nerd Font",
+  "barRadius": 50,
+  "barHeight": 36,
+  "topMargin": 0,
+  "sideMargin": 14,
+  "borderColor": "#454d59",
+  "borderWidth": 0
+}

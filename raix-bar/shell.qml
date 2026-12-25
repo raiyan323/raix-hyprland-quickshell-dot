@@ -1,5 +1,8 @@
+//@ pragma IconTheme Raix-Icons
+
 import QtQuick
 import QtQuick.Layouts
+
 import Quickshell
 import Quickshell.Io
 import Quickshell.Hyprland
@@ -10,8 +13,9 @@ PanelWindow {
     id: root
 
     color: "transparent"
-    implicitHeight: 50
     focusable: false
+
+    implicitHeight: barHeight + topMargin + 12
 
     anchors {
         top: true
@@ -20,42 +24,148 @@ PanelWindow {
     }
 
     margins {
-        top: 2
-        left: 14
-        right: 14
+        top: root.topMargin
+        left: root.sideMargin
+        right: root.sideMargin
     }
 
-    exclusiveZone: 50
+    exclusiveZone: barHeight + topMargin + 12
 
-    // ================= THEME =================
+    // ================= DEFAULT SETTINGS =================
 
-    readonly property color glass: Qt.rgba(1, 1, 1, 0.08)
-    readonly property color foreground: "#FFFFFF"
-    readonly property color muted: "#CCCCCC"
-    readonly property color separatorColor: "#40FFFFFF"
+    property color barColor: "#171b22"
+    property real barOpacity: 0.85
+
+    property color fontColor: "#e4e8ef"
+    property int fontSize: 14
+    property string fontFamily: "JetBrainsMono Nerd Font"
+
+    property int barRadius: 18
+    property int barHeight: 36
+
+    property int topMargin: 2
+    property int sideMargin: 14
+
+    property color borderColor: "#454d59"
+    property int borderWidth: 1
+
+    // ================= LIVE THEME =================
+
+    readonly property color glass: Qt.rgba(
+        barColor.r,
+        barColor.g,
+        barColor.b,
+        barOpacity
+    )
+
+    readonly property color foreground: fontColor
+
+    readonly property color muted: Qt.rgba(
+        fontColor.r,
+        fontColor.g,
+        fontColor.b,
+        0.8
+    )
+
+    readonly property color separatorColor: Qt.rgba(
+        fontColor.r,
+        fontColor.g,
+        fontColor.b,
+        0.25
+    )
+
+    // ================= CONFIG =================
+
+    FileView {
+        id: barConfig
+
+        path: Quickshell.env("HOME") +
+              "/.config/quickshell/raix-settings/bar.json"
+
+        watchChanges: true
+
+        onFileChanged: reload()
+
+        onLoaded: {
+            try {
+                const data = JSON.parse(text())
+
+                root.barColor = data.barColor ?? "#171b22"
+
+                root.barOpacity = Math.max(
+                    0, Math.min(1, data.barOpacity ?? 0.85)
+                )
+
+                root.fontColor = data.fontColor ?? "#e4e8ef"
+
+                root.fontSize = Math.max(
+                    8, Math.min(32, data.fontSize ?? 14)
+                )
+
+                root.fontFamily =
+                    data.fontFamily ?? "JetBrainsMono Nerd Font"
+
+                root.barRadius = Math.max(
+                    0, Math.min(50, data.barRadius ?? 18)
+                )
+
+                root.barHeight = Math.max(
+                    24, Math.min(80, data.barHeight ?? 36)
+                )
+
+                root.topMargin = Math.max(
+                    0, Math.min(40, data.topMargin ?? 2)
+                )
+
+                root.sideMargin = Math.max(
+                    0, Math.min(100, data.sideMargin ?? 14)
+                )
+
+                root.borderColor = data.borderColor ?? "#454d59"
+
+                root.borderWidth = Math.max(
+                    0, Math.min(5, data.borderWidth ?? 1)
+                )
+
+            } catch (e) {
+                console.warn("Raix Bar: config error:", e)
+            }
+        }
+
+        onLoadFailed: {
+            console.log("Raix Bar: using defaults")
+        }
+    }
+
+    // ================= SETTINGS PROCESS =================
+
+    Process {
+        id: settingsProcess
+
+        command: [
+            "qs",
+            "-p",
+            Quickshell.env("HOME") +
+            "/.config/quickshell/raix-settings/shell.qml",
+            "--no-duplicate"
+        ]
+    }
 
     // ================= FONTS =================
 
-    readonly property string barFont: "JetBrainsMono Nerd Font"
+    readonly property string barFont: fontFamily
     readonly property string iconFont: "JetBrainsMono Nerd Font"
     readonly property string logoFont: "JetBrainsMono Nerd Font"
 
-    readonly property int fontSize: 14
     readonly property int iconSize: 16
     readonly property int logoSize: 23
 
     // ================= DESIGN =================
 
-    readonly property int barHeight: 36
     readonly property int padding: 10
     readonly property int itemSpacing: 9
     readonly property int iconSpacing: 4
     readonly property int trayIconSize: 18
-
-    // NEW: Maximum application title width
-    readonly property int maxTitleWidth: 180
-
-    // NEW: Minimum gap between blocks
     readonly property int blockGap: 12
 
     // ================= ICONS =================
@@ -75,8 +185,6 @@ PanelWindow {
     property string cpuUsage: "--%"
     property string ramUsage: "--%"
     property string cpuTemp: "--°C"
-
-    // ================= CLOCK =================
 
     Timer {
         interval: 1000
@@ -174,7 +282,6 @@ PanelWindow {
     }
 
     // ================= LEFT BLOCK =================
-    // Logo + Workspaces + Active Application
 
     Rectangle {
         id: leftBlock
@@ -182,22 +289,19 @@ PanelWindow {
         anchors.left: parent.left
         anchors.verticalCenter: parent.verticalCenter
 
-        // FIX: Prevent left block from expanding
         width: Math.min(
             leftRow.implicitWidth + root.padding * 2,
-            Math.max(
-                0,
-                centerBlock.x - root.blockGap
-            )
+            Math.max(0, centerBlock.x - root.blockGap)
         )
 
         height: root.barHeight
-        radius: height / 2
-
+        radius: root.barRadius
         color: root.glass
-        border.width: 0
-        antialiasing: true
 
+        border.width: root.borderWidth
+        border.color: root.borderColor
+
+        antialiasing: true
         clip: true
 
         RowLayout {
@@ -209,8 +313,6 @@ PanelWindow {
 
             spacing: root.itemSpacing
 
-            // LOGO
-
             Text {
                 text: root.logoIcon
                 color: root.foreground
@@ -219,16 +321,13 @@ PanelWindow {
                 font.pixelSize: root.logoSize
             }
 
-            // SEPARATOR
-
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
-
                 color: root.separatorColor
             }
 
-            // WORKSPACES
+            // ================= WORKSPACES =================
 
             Row {
                 spacing: 5
@@ -254,20 +353,13 @@ PanelWindow {
                         Rectangle {
                             anchors.centerIn: parent
 
-                            width: workspaceItem.modelData.active
-                                ? 22 : 7
-
-                            height: workspaceItem.modelData.active
-                                ? 9 : 7
+                            width: workspaceItem.modelData.active ? 22 : 7
+                            height: workspaceItem.modelData.active ? 9 : 7
 
                             radius: 10
+                            color: root.foreground
 
-                            color: workspaceItem.modelData.active
-                                ? root.foreground
-                                : "#777777"
-
-                            opacity: workspaceItem.modelData.active
-                                ? 1 : 0.6
+                            opacity: workspaceItem.modelData.active ? 1 : 0.45
 
                             Behavior on width {
                                 NumberAnimation {
@@ -281,58 +373,37 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
 
-                            onClicked: {
-                                workspaceItem.modelData.activate()
-                            }
+                            onClicked: workspaceItem.modelData.activate()
                         }
                     }
                 }
             }
 
-            // ACTIVE WINDOW SEPARATOR
-
             Rectangle {
+                visible: runningApps.implicitWidth > 0
+
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
 
                 color: root.separatorColor
-
-                visible: Hyprland.activeToplevel !== null
             }
 
-            // FIX: ACTIVE APPLICATION TITLE
+            RunningApps {
+                id: runningApps
 
-            Text {
-                id: activeWindowTitle
+                Layout.preferredWidth: implicitWidth
+                Layout.preferredHeight: 30
 
-                visible: Hyprland.activeToplevel !== null
+                foreground: root.foreground
 
-                text: Hyprland.activeToplevel
-                    ? Hyprland.activeToplevel.title
-                    : ""
-
-                color: root.foreground
-
-                font.family: root.barFont
-                font.pixelSize: root.fontSize
-
-                // Limit title width
-                Layout.preferredWidth: Math.min(
-                    implicitWidth,
-                    root.maxTitleWidth
-                )
-
-                Layout.minimumWidth: 0
-
-                elide: Text.ElideRight
-                maximumLineCount: 1
-                wrapMode: Text.NoWrap
+                iconSize: 22
+                itemWidth: 34
+                itemHeight: 30
             }
         }
     }
 
     // ================= CENTER BLOCK =================
-    // Clock + Date
 
     Rectangle {
         id: centerBlock
@@ -341,9 +412,6 @@ PanelWindow {
 
         width: centerRow.implicitWidth + root.padding * 2
         height: root.barHeight
-
-        // Keep centered when possible.
-        // Move slightly left if right block needs space.
 
         x: Math.max(
             0,
@@ -354,8 +422,11 @@ PanelWindow {
         )
 
         color: root.glass
-        radius: height / 2
-        border.width: 0
+        radius: root.barRadius
+
+        border.width: root.borderWidth
+        border.color: root.borderColor
+
         antialiasing: true
 
         RowLayout {
@@ -374,7 +445,6 @@ PanelWindow {
 
             Text {
                 text: Qt.formatDateTime(root.now, "hh:mm")
-
                 color: root.foreground
 
                 font.family: root.barFont
@@ -385,24 +455,17 @@ PanelWindow {
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
-
                 color: root.separatorColor
             }
 
             Text {
-                text: Qt.formatDateTime(
-                    root.now,
-                    "ddd, dd MMM"
-                )
-
+                text: Qt.formatDateTime(root.now, "ddd, dd MMM")
                 color: root.muted
 
                 font.family: root.barFont
                 font.pixelSize: root.fontSize
             }
         }
-
-        // CALENDAR BUTTON
 
         MouseArea {
             anchors.fill: parent
@@ -417,7 +480,6 @@ PanelWindow {
     }
 
     // ================= RIGHT BLOCK =================
-    // System Status + Tray + Power
 
     Rectangle {
         id: rightBlock
@@ -428,10 +490,12 @@ PanelWindow {
         width: rightRow.implicitWidth + root.padding * 2
         height: root.barHeight
 
-        radius: height / 2
+        radius: root.barRadius
         color: root.glass
 
-        border.width: 0
+        border.width: root.borderWidth
+        border.color: root.borderColor
+
         antialiasing: true
 
         RowLayout {
@@ -440,7 +504,7 @@ PanelWindow {
             anchors.centerIn: parent
             spacing: root.itemSpacing
 
-            // CPU
+            // ================= CPU =================
 
             RowLayout {
                 spacing: root.iconSpacing
@@ -462,7 +526,7 @@ PanelWindow {
                 }
             }
 
-            // RAM
+            // ================= RAM =================
 
             RowLayout {
                 spacing: root.iconSpacing
@@ -484,7 +548,7 @@ PanelWindow {
                 }
             }
 
-            // TEMPERATURE
+            // ================= TEMPERATURE =================
 
             RowLayout {
                 spacing: root.iconSpacing
@@ -506,30 +570,27 @@ PanelWindow {
                 }
             }
 
-            // SEPARATOR
-
             Rectangle {
                 Layout.preferredWidth: 1
                 Layout.preferredHeight: 16
-
                 color: root.separatorColor
             }
 
-            // VOLUME
+            // ================= VOLUME =================
 
             Volume {
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 28
             }
 
-            // WIFI
+            // ================= WIFI =================
 
             Wifi {
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 28
             }
 
-            // SYSTEM TRAY
+            // ================= SYSTEM TRAY =================
 
             RowLayout {
                 spacing: 6
@@ -547,7 +608,6 @@ PanelWindow {
 
                         Image {
                             anchors.fill: parent
-
                             source: trayItem.modelData.icon
 
                             fillMode: Image.PreserveAspectFit
@@ -558,19 +618,16 @@ PanelWindow {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
 
-                            onClicked: {
-                                trayItem.modelData.activate()
-                            }
+                            onClicked: trayItem.modelData.activate()
                         }
                     }
                 }
             }
 
-            // BATTERY
+            // ================= BATTERY =================
 
             RowLayout {
                 visible: UPower.displayDevice.isLaptopBattery
-
                 spacing: root.iconSpacing
 
                 Text {
@@ -593,39 +650,38 @@ PanelWindow {
                 }
             }
 
-            // POWER
+            // ================= POWER =================
 
             Power {
                 Layout.preferredWidth: 24
                 Layout.preferredHeight: 28
             }
 
-            // ================= CLIPBOARD BUTTON =================
+            // ================= CLIPBOARD =================
 
-Item {
-    Layout.preferredWidth: 24
-    Layout.preferredHeight: 28
+            Item {
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 28
 
-    Text {
-        anchors.centerIn: parent
-        text: "󰅍"
-        color: root.foreground
+                Text {
+                    anchors.centerIn: parent
 
-        font.family: root.iconFont
-        font.pixelSize: root.iconSize
-    }
+                    text: "󰅍"
+                    color: root.foreground
 
-    MouseArea {
-        anchors.fill: parent
-        cursorShape: Qt.PointingHandCursor
+                    font.family: root.iconFont
+                    font.pixelSize: root.iconSize
+                }
 
-        onClicked: {
-            clipboardProcess.running = true
-        }
-    }
-}
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
 
-            // QUICK SETTINGS BUTTON
+                    onClicked: clipboardProcess.running = true
+                }
+            }
+
+            // ================= QUICK SETTINGS =================
 
             Item {
                 Layout.preferredWidth: 24
@@ -643,33 +699,61 @@ Item {
 
                 MouseArea {
                     anchors.fill: parent
-
                     cursorShape: Qt.PointingHandCursor
 
                     onClicked: {
-                        quickSettings.visible =
-                            !quickSettings.visible
+                        quickSettings.visible = !quickSettings.visible
+                    }
+                }
+            }
+
+            // ================= RAIX SETTINGS =================
+
+            Item {
+                Layout.preferredWidth: 24
+                Layout.preferredHeight: 28
+
+                Text {
+                    anchors.centerIn: parent
+
+                    text: "󰏖"
+                    color: root.foreground
+
+                    font.family: root.iconFont
+                    font.pixelSize: root.iconSize
+                }
+
+                MouseArea {
+                    anchors.fill: parent
+                    cursorShape: Qt.PointingHandCursor
+
+                    onClicked: {
+                        if (!settingsProcess.running)
+                            settingsProcess.running = true
                     }
                 }
             }
         }
     }
 
+    // ================= CLIPBOARD PROCESS =================
+
     Process {
-    id: clipboardProcess
+        id: clipboardProcess
 
-    command: [
-        "qs",
-        "-c",
-        "raix-clipboard",
-        "ipc",
-        "call",
-        "clipboard",
-        "toggle"
-    ]
-}
+        command: [
+            "qs",
+            "-p",
+            Quickshell.env("HOME") +
+            "/.config/quickshell/raix-clipboard/shell.qml",
+            "ipc",
+            "call",
+            "clipboard",
+            "toggle"
+        ]
+    }
 
-    // ================= POPUP COMPONENTS =================
+    // ================= POPUPS =================
 
     Calendar {
         id: calendarPopup

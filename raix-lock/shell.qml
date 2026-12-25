@@ -1,6 +1,4 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Services.Pam
@@ -9,54 +7,70 @@ ShellRoot {
     id: root
 
     property string pendingPassword: ""
-    property string statusMessage: "Enter your password"
+    property string statusMessage: ""
     property bool authError: false
+    property int failures: 0
+    property int cooldown: 0
+
+    Component.onCompleted: Quickshell.watchFiles = false
+
+    function fail(message) {
+        pendingPassword = ""
+        authError = true
+        statusMessage = message
+        failures += 1
+        if (failures % 5 === 0)
+            cooldown = 30
+    }
+
+    function authenticate(password) {
+        if (pam.active || cooldown > 0 || password.length === 0)
+            return
+
+        pendingPassword = password
+        authError = false
+        statusMessage = "Checking..."
+
+        if (!pam.start())
+            fail("Could not start authentication")
+    }
+
+    Timer {
+        interval: 1000
+        repeat: true
+        running: root.cooldown > 0
+        onTriggered: root.cooldown -= 1
+    }
 
     WlSessionLock {
         id: sessionLock
-
-        // This configuration is started by Super + L.
         locked: true
 
-        surface: Component {
-            WlSessionLockSurface {
-                LockScreen {
-                    anchors.fill: parent
+        WlSessionLockSurface {
+            color: "#0f1020"
 
-                    statusMessage: root.statusMessage
-                    authError: root.authError
-                    authenticating: pam.active
-
-                    onAuthenticate: password => {
-                        if (pam.active || password.length === 0)
-                            return
-
-                        root.pendingPassword = password
-                        root.statusMessage = "Authenticating..."
-                        root.authError = false
-
-                        if (!pam.start()) {
-                            root.pendingPassword = ""
-                            root.statusMessage = "Could not start authentication"
-                            root.authError = true
-                        }
-                    }
-                }
+            LockScreen {
+                anchors.fill: parent
+                statusMessage: root.cooldown > 0
+                    ? "Too many attempts. Wait " + root.cooldown + "s"
+                    : root.statusMessage
+                authError: root.authError
+                authenticating: pam.active
+                blocked: root.cooldown > 0
+                failures: root.failures
+                onAuthenticate: password => root.authenticate(password)
             }
         }
     }
 
     PamContext {
         id: pam
-
         config: "raix-lock"
 
         onPamMessage: {
-            if (pam.responseRequired) {
-                pam.respond(root.pendingPassword)
+            if (responseRequired) {
+                respond(root.pendingPassword)
                 root.pendingPassword = ""
-            } else if (pam.message.length > 0) {
-                root.statusMessage = pam.message
             }
         }
 
@@ -64,21 +78,17 @@ ShellRoot {
             root.pendingPassword = ""
 
             if (result === PamResult.Success) {
-                root.statusMessage = "Unlocked"
-                root.authError = false
-
-                // Unlock only after successful PAM authentication.
                 sessionLock.locked = false
+                Qt.quit()
             } else {
-                root.statusMessage = "Incorrect password. Try again."
-                root.authError = true
+                root.fail("Incorrect password")
             }
         }
 
         onError: error => {
             root.pendingPassword = ""
-            root.statusMessage = "Authentication error"
             root.authError = true
+            root.statusMessage = "Authentication error"
         }
     }
 }

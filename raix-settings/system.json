@@ -1,0 +1,18 @@
+{
+  "popupBackground": "#303844",
+  "popupOpacity": 0.3,
+  "popupSurface": "#222a34",
+  "popupHover": "#303844",
+  "popupBorderColor": "#303844",
+  "popupForeground": "#e4e8ef",
+  "popupMuted": "#aabccc",
+  "popupAccent": "#e4e8ef",
+  "popupRadius": 18,
+  "popupBorderWidth": 1,
+  "popupWidth": 394,
+  "popupButtonRadius": 17,
+  "popupButtonHeight": 50,
+  "popupFontFamily": "Inter",
+  "popupFontSize": 11,
+  "popupIconSize": 22
+}

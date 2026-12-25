@@ -3,6 +3,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -10,36 +11,264 @@ import Quickshell.Wayland
 ShellRoot {
     id: root
 
+    // ================= CONFIG =================
+
+    property color backgroundColor: "#171b22"
+    property real backgroundOpacity: 0.92
+
+    property color foreground: "#e4e8ef"
+    property color muted: "#aab2be"
+
+    property color borderColor: "#454d59"
+    property int borderWidth: 1
+
+    property color accentColor: "#aabccc"
+
+    property string uiFont: "JetBrainsMono Nerd Font"
+    property int fontSize: 14
+
+    property int launcherWidth: 680
+    property int launcherHeight: 610
+    property int bottomMargin: 55
+    property int cornerRadius: 26
+
+    property int iconSize: 42
+    property int columns: 6
+    property int maxPinned: 12
+
+    property int padding: 22
+    property int spacing: 14
+
+    // ================= SEARCH BAR CONFIG =================
+
+    property color searchBackground: "#151a23"
+    property real searchOpacity: 0.85
+
+    property int searchRadius: 14
+
+    property color searchBorderColor: "#343e4d"
+    property int searchBorderWidth: 1
+
+    property color searchTextColor: "#e4e8ef"
+    property color searchPlaceholderColor: "#8792a2"
+
+    property int searchHeight: 48
+    property int searchPadding: 14
+    property int searchIconSize: 20
+    property int searchMargin: 0
+
+    readonly property color searchGlass: Qt.rgba(
+        searchBackground.r,
+        searchBackground.g,
+        searchBackground.b,
+        searchOpacity
+    )
+
     // ================= THEME =================
 
-    readonly property color background: "#ed151d32"
-    readonly property color searchBg: "#b010182c"
-    readonly property color borderColor: "#505b80"
+    readonly property color glass: Qt.rgba(
+        backgroundColor.r,
+        backgroundColor.g,
+        backgroundColor.b,
+        backgroundOpacity
+    )
 
-    readonly property color surface: "#25304a"
-    readonly property color card: "#202940"
-    readonly property color hoverColor: "#35405e"
-    readonly property color selectedColor: "#404666"
+    readonly property color separatorColor: Qt.rgba(
+        foreground.r,
+        foreground.g,
+        foreground.b,
+        0.22
+    )
 
-    readonly property color purple: "#b59aff"
-    readonly property color textColor: "#f0f1fa"
-    readonly property color mutedColor: "#a3acc8"
+    readonly property color active: Qt.rgba(
+        accentColor.r,
+        accentColor.g,
+        accentColor.b,
+        0.22
+    )
 
-    readonly property string uiFont: "Inter"
-    readonly property string iconFont: "JetBrainsMono Nerd Font"
+    readonly property color hover: Qt.rgba(
+        foreground.r,
+        foreground.g,
+        foreground.b,
+        0.09
+    )
 
-    readonly property int columns: 6
-    readonly property int maxPinned: 12
+    // ================= LIVE CONFIG =================
+
+    
+FileView {
+    id: launcherConfig
+
+    path: Quickshell.env("HOME") +
+          "/.config/quickshell/raix-settings/launcher.json"
+
+    watchChanges: true
+
+    onFileChanged: reload()
+
+    onLoaded: {
+        try {
+            const d = JSON.parse(text())
+
+            root.backgroundColor = d.backgroundColor ?? "#171b22"
+            root.backgroundOpacity = Math.max(
+                0, Math.min(1, d.backgroundOpacity ?? 0.75)
+            )
+
+            root.foreground =
+                d.launcherForeground ?? d.foreground ?? "#e4e8ef"
+
+            root.muted =
+                d.launcherMuted ?? d.muted ?? "#aabccc"
+
+            root.borderColor =
+                d.launcherBorderColor ?? d.borderColor ?? "#303844"
+
+            root.borderWidth = Math.max(
+                0,
+                Math.min(
+                    5,
+                    d.launcherBorderWidth ?? d.borderWidth ?? 3
+                )
+            )
+
+            root.accentColor = d.accentColor ?? "#aabccc"
+            root.uiFont = d.uiFont ?? "JetBrainsMono Nerd Font"
+
+            root.fontSize = Math.max(
+                10,
+                Math.min(
+                    24,
+                    d.launcherFontSize ?? d.fontSize ?? 16
+                )
+            )
+
+            root.launcherWidth = Math.max(
+                400, Math.min(1200, d.launcherWidth ?? 648)
+            )
+
+            root.launcherHeight = Math.max(
+                350, Math.min(1000, d.launcherHeight ?? 586)
+            )
+
+            root.bottomMargin = Math.max(
+                0, Math.min(200, d.bottomMargin ?? 49)
+            )
+
+            root.cornerRadius = Math.max(
+                0, Math.min(60, d.cornerRadius ?? 22)
+            )
+
+            root.padding = Math.max(
+                8, Math.min(40, d.padding ?? 23)
+            )
+
+            root.spacing = Math.max(
+                4, Math.min(24, d.spacing ?? 14)
+            )
+
+            root.iconSize = Math.max(
+                20, Math.min(80, d.iconSize ?? 46)
+            )
+
+            root.columns = Math.max(
+                3, Math.min(8, d.columns ?? 6)
+            )
+
+            root.maxPinned = Math.max(
+                6, Math.min(24, d.maxPinned ?? 18)
+            )
+
+            root.searchBackground =
+                d.searchBackground ?? "#151a23"
+
+            root.searchOpacity = Math.max(
+                0, Math.min(1, d.searchOpacity ?? 0.85)
+            )
+
+            root.searchRadius = Math.max(
+                0, Math.min(40, d.searchRadius ?? 14)
+            )
+
+            root.searchBorderColor =
+                d.searchBorderColor ?? "#343e4d"
+
+            root.searchBorderWidth = Math.max(
+                0, Math.min(5, d.searchBorderWidth ?? 1)
+            )
+
+            root.searchTextColor =
+                d.searchTextColor ?? "#e4e8ef"
+
+            root.searchPlaceholderColor =
+                d.searchPlaceholderColor ?? "#8792a2"
+
+            root.searchHeight = Math.max(
+                32, Math.min(80, d.searchHeight ?? 48)
+            )
+
+            root.searchPadding = Math.max(
+                0, Math.min(32, d.searchPadding ?? 14)
+            )
+
+            root.searchIconSize = Math.max(
+                12, Math.min(36, d.searchIconSize ?? 20)
+            )
+
+            root.searchMargin = Math.max(
+                0, Math.min(40, d.searchMargin ?? 0)
+            )
+
+            console.log("Raix Launcher: config loaded")
+
+        } catch (e) {
+            console.warn("Raix Launcher config:", e)
+        }
+    }
+
+    onLoadFailed: error => {
+        console.warn("Raix Launcher: config load failed", error)
+    }
+}
+
+
+    // ================= APPLICATION MODEL =================
+
+    property var apps: []
+
+    function refreshApps() {
+        root.apps = DesktopEntries.applications.values.slice()
+
+        console.log(
+            "Raix Launcher: loaded",
+            root.apps.length,
+            "applications"
+        )
+    }
+
+    Connections {
+        target: DesktopEntries
+
+        function onApplicationsChanged() {
+            root.refreshApps()
+        }
+    }
+
+    Component.onCompleted: {
+        Qt.callLater(function() {
+            root.refreshApps()
+        })
+    }
+
+    // ================= STATE =================
 
     property bool allAppsPage: false
     property bool recommendedPage: false
     property bool powerMenu: false
 
     property int selectedIndex: -1
-
-    property var apps: DesktopEntries.applications.values
-
-    // ================= PINNED APPS =================
+    property int powerSelected: 0
 
     readonly property var pinnedNames: [
         "Firefox",
@@ -55,8 +284,6 @@ ShellRoot {
         "GIMP",
         "MPV"
     ]
-
-    // ================= SEARCH ALIASES =================
 
     readonly property var searchAliases: [
         {
@@ -113,170 +340,6 @@ ShellRoot {
         }
     ]
 
-    // ================= SEARCH FUNCTIONS =================
-
-    function normalize(value) {
-        return String(value || "")
-            .toLowerCase()
-            .replace(/[^a-z0-9\u0080-\uFFFF]+/g, " ")
-            .trim()
-    }
-
-    function safeText(value) {
-        if (value === undefined || value === null)
-            return ""
-
-        if (Array.isArray(value))
-            return value.join(" ")
-
-        return String(value)
-    }
-
-    function getDescription(app) {
-        if (!app)
-            return ""
-
-        return safeText(app.comment)
-            || safeText(app.genericName)
-            || "Application"
-    }
-
-    function getSearchText(app) {
-        let name = normalize(app.name)
-        let appId = normalize(app.id)
-
-        let metadata = [
-            app.name,
-            app.genericName,
-            app.comment,
-            app.id,
-            app.keywords,
-            app.categories,
-            app.startupClass
-        ].map(safeText).join(" ")
-
-        let aliases = ""
-
-        for (let entry of searchAliases) {
-            if (entry.match.some(word =>
-                name.includes(word) ||
-                appId.includes(word)
-            )) {
-                aliases += " " + entry.keywords
-            }
-        }
-
-        return normalize(metadata + aliases)
-    }
-
-    function searchScore(app, query) {
-        let name = normalize(app.name)
-        let appId = normalize(app.id)
-        let metadata = getSearchText(app)
-
-        let words = query.split(/\s+/)
-        let score = 0
-
-        for (let word of words) {
-            if (!metadata.includes(word))
-                return -1
-
-            if (name === word)
-                score += 100
-            else if (name.startsWith(word))
-                score += 80
-            else if (name.includes(word))
-                score += 60
-            else if (appId.includes(word))
-                score += 40
-            else
-                score += 20
-        }
-
-        return score
-    }
-
-    // ================= SORTED APPS =================
-
-    property var sortedApps: {
-        return apps
-            .filter(a => a.name && !a.noDisplay)
-            .sort((a, b) =>
-                a.name.localeCompare(b.name)
-            )
-    }
-
-    // ================= PINNED APPS =================
-
-    property var pinnedApps: {
-        let result = []
-
-        for (let name of pinnedNames) {
-            let app = sortedApps.find(a =>
-                a.name.toLowerCase() === name.toLowerCase()
-            )
-
-            if (app && !result.includes(app))
-                result.push(app)
-        }
-
-        for (let app of sortedApps) {
-            if (result.length >= maxPinned)
-                break
-
-            if (!result.includes(app))
-                result.push(app)
-        }
-
-        return result.slice(0, maxPinned)
-    }
-
-    // ================= RECOMMENDED APPS =================
-
-    property var recommendedApps: {
-        return sortedApps.filter(
-            a => !pinnedApps.includes(a)
-        )
-    }
-
-    // ================= SEARCH RESULTS =================
-
-    property var filteredApps: {
-        let query = normalize(searchField.text)
-
-        if (query.length === 0)
-            return sortedApps
-
-        return sortedApps
-            .map(app => ({
-                app: app,
-                score: searchScore(app, query)
-            }))
-            .filter(result => result.score >= 0)
-            .sort((a, b) =>
-                b.score - a.score ||
-                a.app.name.localeCompare(b.app.name)
-            )
-            .map(result => result.app)
-    }
-
-    property bool homePage:
-        !allAppsPage &&
-        !recommendedPage &&
-        searchField.text.trim().length === 0
-
-    property var listApps: {
-        if (searchField.text.trim().length > 0)
-            return filteredApps
-
-        if (recommendedPage)
-            return recommendedApps
-
-        return sortedApps
-    }
-
-    // ================= POWER OPTIONS =================
-
     readonly property var powerOptions: [
         {
             name: "Lock",
@@ -300,24 +363,190 @@ ShellRoot {
         }
     ]
 
-    // ================= KEYBOARD NAVIGATION =================
-    //
-    // Home navigation:
-    // 0 = All apps button
-    // 1... = Pinned apps
-    // Next = More button
-    // Next = Recommended apps
-    // Last = Power button
-    //
-    // Power menu uses its own selection index.
+    // ================= SEARCH =================
+
+    function normalize(value) {
+        return String(value ?? "")
+            .toLowerCase()
+            .replace(/[^a-z0-9\u0080-\uFFFF]+/g, " ")
+            .trim()
+    }
+
+    function safeText(value) {
+        if (value === undefined || value === null)
+            return ""
+
+        if (Array.isArray(value))
+            return value.join(" ")
+
+        return String(value)
+    }
+
+    function getDescription(app) {
+        if (!app)
+            return ""
+
+        return safeText(app.comment) ||
+               safeText(app.genericName) ||
+               "Application"
+    }
+
+    function getSearchText(app) {
+        if (!app)
+            return ""
+
+        let values = [
+            app.name,
+            app.id,
+            app.genericName,
+            app.comment,
+            app.keywords,
+            app.categories,
+            app.startupClass,
+            app.execString,
+            app.command
+        ]
+
+        let meta = values.map(safeText).join(" ")
+
+        const name = normalize(app.name)
+        const appId = normalize(app.id)
+
+        for (const entry of searchAliases) {
+            if (entry.match.some(word =>
+                name.includes(word) || appId.includes(word)
+            )) {
+                meta += " " + entry.keywords
+            }
+        }
+
+        return normalize(meta)
+    }
+
+    function searchScore(app, query) {
+        const name = normalize(app.name)
+        const appId = normalize(app.id)
+        const meta = getSearchText(app)
+
+        if (!name || !meta)
+            return -1
+
+        const words = normalize(query).split(/\s+/).filter(Boolean)
+
+        if (words.length === 0)
+            return 0
+
+        let score = 0
+
+        for (const word of words) {
+            if (!meta.includes(word))
+                return -1
+
+            if (name === word)
+                score += 150
+            else if (name.startsWith(word))
+                score += 120
+            else if (name.includes(word))
+                score += 100
+            else if (appId.includes(word))
+                score += 80
+            else
+                score += 30
+        }
+
+        return score
+    }
+
+    function findPinned(name) {
+        const target = normalize(name)
+
+        return sortedApps.find(
+            app => normalize(app.name) === target
+        ) || sortedApps.find(
+            app => normalize(app.name + " " + app.id).includes(target)
+        )
+    }
+
+    property var sortedApps: {
+        const list = Array.from(apps || [])
+
+        return list
+            .filter(app => app && app.name && !app.noDisplay)
+            .sort((a, b) =>
+                String(a.name).localeCompare(String(b.name))
+            )
+    }
+
+    property var pinnedApps: {
+        let result = []
+
+        for (const name of pinnedNames) {
+            const app = findPinned(name)
+
+            if (app && !result.includes(app))
+                result.push(app)
+        }
+
+        for (const app of sortedApps) {
+            if (result.length >= maxPinned)
+                break
+
+            if (!result.includes(app))
+                result.push(app)
+        }
+
+        return result.slice(0, maxPinned)
+    }
+
+    property var recommendedApps:
+        sortedApps.filter(app => !pinnedApps.includes(app))
+
+    property var filteredApps: {
+        const query = normalize(searchField.text)
+
+        if (!query)
+            return sortedApps
+
+        let results = []
+
+        for (const app of sortedApps) {
+            const score = searchScore(app, query)
+
+            if (score >= 0) {
+                results.push({
+                    app: app,
+                    score: score
+                })
+            }
+        }
+
+        results.sort((a, b) => {
+            if (b.score !== a.score)
+                return b.score - a.score
+
+            return String(a.app.name).localeCompare(
+                String(b.app.name)
+            )
+        })
+
+        return results.map(result => result.app)
+    }
+
+    property bool homePage:
+        !allAppsPage &&
+        !recommendedPage &&
+        searchField.text.trim().length === 0
+
+    property var listApps:
+        searchField.text.trim().length > 0
+            ? filteredApps
+            : recommendedPage
+                ? recommendedApps
+                : sortedApps
 
     property int pinnedStart: 1
-
-    property int moreIndex:
-        pinnedStart + pinnedApps.length
-
-    property int recommendedStart:
-        moreIndex + 1
+    property int moreIndex: pinnedStart + pinnedApps.length
+    property int recommendedStart: moreIndex + 1
 
     property int recommendedCount:
         Math.min(6, recommendedApps.length)
@@ -325,29 +554,32 @@ ShellRoot {
     property int powerIndex:
         recommendedStart + recommendedCount
 
-    property int homeLastIndex: powerIndex
-
-    property int powerSelected: 0
+    // ================= ACTIONS =================
 
     function focusSearch() {
         searchField.forceActiveFocus()
     }
 
+    function resetPage(all, recommended) {
+        allAppsPage = all
+        recommendedPage = recommended
+        powerMenu = false
+        searchField.text = ""
+        selectedIndex = -1
+        focusSearch()
+    }
+
     function toggle() {
         if (launcher.visible) {
             closeLauncher()
-        } else {
-            allAppsPage = false
-            recommendedPage = false
-            powerMenu = false
-            selectedIndex = -1
-            powerSelected = 0
-
-            searchField.text = ""
-
-            launcher.visible = true
-            focusSearch()
+            return
         }
+
+        launcher.visible = true
+        resetPage(false, false)
+        homeScroll.contentY = 0
+
+        Qt.callLater(focusSearch)
     }
 
     function closeLauncher() {
@@ -356,44 +588,23 @@ ShellRoot {
         selectedIndex = -1
     }
 
-    function goHome() {
-        allAppsPage = false
-        recommendedPage = false
-        powerMenu = false
-        selectedIndex = -1
-
-        searchField.text = ""
-
-        focusSearch()
-    }
-
-    function openAllApps() {
-        allAppsPage = true
-        recommendedPage = false
-        powerMenu = false
-        selectedIndex = -1
-
-        searchField.text = ""
-
-        focusSearch()
-    }
-
-    function openRecommended() {
-        recommendedPage = true
-        allAppsPage = false
-        powerMenu = false
-        selectedIndex = -1
-
-        searchField.text = ""
-
-        focusSearch()
-    }
-
     function launchApp(app) {
         if (!app)
             return
 
-        app.execute()
+        if (app.runInTerminal) {
+            let cmd = ["wezterm", "start", "--"]
+
+            const appCommand = app.command || []
+
+            for (let i = 0; i < appCommand.length; i++)
+                cmd.push(appCommand[i])
+
+            Quickshell.execDetached(cmd)
+        } else {
+            app.execute()
+        }
+
         closeLauncher()
     }
 
@@ -412,266 +623,181 @@ ShellRoot {
     }
 
     function activateSelection() {
+        const i = selectedIndex
+
         if (powerMenu) {
-            if (powerOptions[powerSelected])
-                runCommand(powerOptions[powerSelected].cmd)
-
-            return
+            runCommand(powerOptions[powerSelected].cmd)
         }
 
-        if (!homePage) {
-            if (selectedIndex >= 0 &&
-                selectedIndex < listApps.length) {
-                launchApp(listApps[selectedIndex])
-            } else if (listApps.length > 0) {
-                launchApp(listApps[0])
+        else if (!homePage) {
+            if (listApps.length > 0) {
+                launchApp(listApps[
+                    i >= 0 && i < listApps.length ? i : 0
+                ])
             }
-
-            return
         }
 
-        if (selectedIndex === 0) {
-            openAllApps()
-        } else if (
-            selectedIndex >= pinnedStart &&
-            selectedIndex < moreIndex
-        ) {
-            launchApp(
-                pinnedApps[selectedIndex - pinnedStart]
-            )
-        } else if (selectedIndex === moreIndex) {
-            openRecommended()
-        } else if (
-            selectedIndex >= recommendedStart &&
-            selectedIndex < powerIndex
-        ) {
-            launchApp(
-                recommendedApps[
-                    selectedIndex - recommendedStart
-                ]
-            )
-        } else if (selectedIndex === powerIndex) {
+        else if (i === 0) {
+            resetPage(true, false)
+        }
+
+        else if (i >= pinnedStart && i < moreIndex) {
+            launchApp(pinnedApps[i - pinnedStart])
+        }
+
+        else if (i === moreIndex) {
+            resetPage(false, true)
+        }
+
+        else if (i >= recommendedStart && i < powerIndex) {
+            launchApp(recommendedApps[i - recommendedStart])
+        }
+
+        else if (i === powerIndex) {
             togglePower()
         }
     }
 
-    function moveSelection(direction) {
-        // Power menu navigation
-
+    function moveSelection(dir) {
         if (powerMenu) {
-            if (direction === "up")
+            if (dir === "up")
                 powerSelected = Math.max(0, powerSelected - 1)
 
-            if (direction === "down")
+            else if (dir === "down")
                 powerSelected = Math.min(
                     powerOptions.length - 1,
                     powerSelected + 1
                 )
 
-            if (direction === "left")
+            else if (dir === "left")
                 powerMenu = false
 
             return
         }
 
-        // Search results / All apps / Recommended list
-
         if (!homePage) {
             if (listApps.length === 0)
                 return
 
-            if (selectedIndex < 0) {
+            if (selectedIndex < 0)
                 selectedIndex = 0
-            } else if (direction === "up") {
+
+            else if (dir === "up")
                 selectedIndex = Math.max(0, selectedIndex - 1)
-            } else if (direction === "down") {
+
+            else if (dir === "down")
                 selectedIndex = Math.min(
                     listApps.length - 1,
                     selectedIndex + 1
                 )
-            }
 
             appList.positionViewAtIndex(
-                selectedIndex,
-                ListView.Contain
+                selectedIndex, ListView.Contain
             )
-
-            return
-        }
-
-        // Home page navigation
-
-        if (selectedIndex < 0) {
-            selectedIndex = pinnedApps.length > 0
-                ? pinnedStart
-                : 0
 
             return
         }
 
         let i = selectedIndex
 
-        if (i === 0) {
-            if (direction === "down")
+        if (i < 0) {
+            i = pinnedApps.length > 0 ? pinnedStart : 0
+
+        } else if (i === 0) {
+            if (dir === "down")
                 i = pinnedApps.length > 0
-                    ? pinnedStart
-                    : moreIndex
-        }
+                    ? pinnedStart : moreIndex
 
-        // Pinned grid
+        } else if (i < moreIndex) {
+            const p = i - pinnedStart
+            const col = p % columns
 
-        else if (i >= pinnedStart && i < moreIndex) {
-            let p = i - pinnedStart
-            let row = Math.floor(p / columns)
-            let col = p % columns
-
-            if (direction === "right" &&
+            if (dir === "right" &&
                 col < columns - 1 &&
-                p + 1 < pinnedApps.length) {
+                p + 1 < pinnedApps.length)
                 i++
-            }
 
-            else if (direction === "left" && col > 0) {
+            else if (dir === "left" && col > 0)
                 i--
-            }
 
-            else if (direction === "up") {
-                i = row === 0
-                    ? 0
-                    : i - columns
-            }
+            else if (dir === "up")
+                i = p < columns ? 0 : i - columns
 
-            else if (direction === "down") {
-                if (p + columns < pinnedApps.length)
-                    i += columns
-                else
-                    i = moreIndex
-            }
-        }
+            else if (dir === "down")
+                i = p + columns < pinnedApps.length
+                    ? i + columns : moreIndex
 
-        // Recommended header
-
-        else if (i === moreIndex) {
-            if (direction === "up" && pinnedApps.length > 0) {
+        } else if (i === moreIndex) {
+            if (dir === "up" && pinnedApps.length > 0)
                 i = pinnedStart +
                     Math.max(0, pinnedApps.length - columns)
-            }
 
-            else if (direction === "down") {
+            else if (dir === "down")
                 i = recommendedCount > 0
-                    ? recommendedStart
-                    : powerIndex
-            }
-        }
+                    ? recommendedStart : powerIndex
 
-        // Recommended grid: 2 columns
+        } else if (i < powerIndex) {
+            const r = i - recommendedStart
 
-        else if (
-            i >= recommendedStart &&
-            i < powerIndex
-        ) {
-            let r = i - recommendedStart
-
-            if (direction === "right" &&
+            if (dir === "right" &&
                 r % 2 === 0 &&
-                r + 1 < recommendedCount) {
+                r + 1 < recommendedCount)
                 i++
-            }
 
-            else if (direction === "left" && r % 2 === 1) {
+            else if (dir === "left" && r % 2 === 1)
                 i--
-            }
 
-            else if (direction === "up") {
-                i = r < 2
-                    ? moreIndex
-                    : i - 2
-            }
+            else if (dir === "up")
+                i = r < 2 ? moreIndex : i - 2
 
-            else if (direction === "down") {
+            else if (dir === "down")
                 i = r + 2 < recommendedCount
-                    ? i + 2
-                    : powerIndex
-            }
-        }
+                    ? i + 2 : powerIndex
 
-        // Footer
-
-        else if (i === powerIndex) {
-            if (direction === "up") {
+        } else {
+            if (dir === "up")
                 i = recommendedCount > 0
-                    ? recommendedStart + recommendedCount - 1
-                    : moreIndex
-            }
+                    ? powerIndex - 1 : moreIndex
 
-            if (direction === "right" ||
-                direction === "left") {
+            else if (dir === "left" || dir === "right")
                 togglePower()
-            }
         }
 
         selectedIndex = i
-
         homeScroll.ensureVisible()
     }
 
     function handleKey(event) {
-        if (event.key === Qt.Key_Escape) {
+        const k = event.key
+
+        if (k === Qt.Key_Escape) {
             if (powerMenu)
                 powerMenu = false
             else if (!homePage)
-                goHome()
+                resetPage(false, false)
             else
                 closeLauncher()
 
-            event.accepted = true
-            return
-        }
-
-        if (event.key === Qt.Key_Return ||
-            event.key === Qt.Key_Enter) {
+        } else if (k === Qt.Key_Return || k === Qt.Key_Enter) {
             activateSelection()
-            event.accepted = true
-            return
-        }
 
-        if (event.key === Qt.Key_Down) {
+        } else if (k === Qt.Key_Down || k === Qt.Key_Tab) {
             moveSelection("down")
-            event.accepted = true
+
+        } else if (k === Qt.Key_Up || k === Qt.Key_Backtab) {
+            moveSelection("up")
+
+        } else if (
+            (k === Qt.Key_Left || k === Qt.Key_Right) &&
+            (searchField.text.length === 0 || powerMenu)
+        ) {
+            moveSelection(k === Qt.Key_Left ? "left" : "right")
+
+        } else {
             return
         }
 
-        if (event.key === Qt.Key_Up) {
-            moveSelection("up")
-            event.accepted = true
-            return
-        }
-
-        // Keep normal text editing when typing.
-
-        if (event.key === Qt.Key_Left ||
-            event.key === Qt.Key_Right) {
-
-            if (searchField.text.length === 0 || powerMenu) {
-                moveSelection(
-                    event.key === Qt.Key_Left
-                        ? "left"
-                        : "right"
-                )
-
-                event.accepted = true
-            }
-        }
-
-        if (event.key === Qt.Key_Tab) {
-            moveSelection("down")
-            event.accepted = true
-        }
-
-        if (event.key === Qt.Key_Backtab) {
-            moveSelection("up")
-            event.accepted = true
-        }
+        event.accepted = true
     }
 
     // ================= IPC =================
@@ -691,122 +817,66 @@ ShellRoot {
 
         visible: false
 
-        implicitWidth: 680
-        implicitHeight: 610
+        implicitWidth: root.launcherWidth
+        implicitHeight: root.launcherHeight
 
         anchors {
             bottom: true
         }
 
-        margins.bottom: 55
+        margins.bottom: root.bottomMargin
 
         color: "transparent"
         exclusionMode: ExclusionMode.Ignore
 
         WlrLayershell.layer: WlrLayer.Overlay
+        WlrLayershell.namespace: "raix-launcher"
         WlrLayershell.keyboardFocus: WlrKeyboardFocus.Exclusive
 
-        // ================= MAIN PANEL =================
-
         Rectangle {
-            id: mainPanel
-
             anchors.fill: parent
 
-            radius: 22
-            color: root.background
+            radius: root.cornerRadius
+            color: root.glass
 
-            border.width: 1
+            border.width: root.borderWidth
             border.color: root.borderColor
 
+            antialiasing: true
             clip: true
-
-            // ================= GLASS GRADIENT =================
-
-            Rectangle {
-                anchors.fill: parent
-                radius: 22
-
-                opacity: 0.1
-
-                gradient: Gradient {
-                    GradientStop {
-                        position: 0.0
-                        color: "#354260"
-                    }
-
-                    GradientStop {
-                        position: 0.35
-                        color: "#202b46"
-                    }
-
-                    GradientStop {
-                        position: 0.75
-                        color: "#18223a"
-                    }
-
-                    GradientStop {
-                        position: 1.0
-                        color: "#222b44"
-                    }
-                }
-            }
-
-            // ================= TOP HIGHLIGHT =================
-
-            Rectangle {
-                anchors.top: parent.top
-                anchors.horizontalCenter: parent.horizontalCenter
-
-                width: parent.width - 48
-                height: 1
-
-                color: "#607c8aaf"
-            }
-
-            // ================= MAIN LAYOUT =================
-            //
-            // Search and footer have fixed heights.
-            // Only the middle content can scroll.
 
             ColumnLayout {
                 anchors.fill: parent
-                anchors.margins: 22
+                anchors.margins: root.padding
 
-                spacing: 14
+                spacing: root.spacing
 
-                // ================= SEARCH BAR =================
+                // ================= SEARCH =================
 
                 Rectangle {
                     Layout.fillWidth: true
+                    Layout.leftMargin: root.searchMargin
+                    Layout.rightMargin: root.searchMargin
+                    Layout.preferredHeight: root.searchHeight
 
-                    Layout.minimumHeight: 50
-                    Layout.preferredHeight: 50
-                    Layout.maximumHeight: 50
+                    radius: root.searchRadius
+                    color: root.searchGlass
 
-                    radius: 13
-                    color: root.searchBg
-
-                    border.width: 1
-                    border.color: searchField.activeFocus
-                        ? "#64709b"
-                        : "#485574"
+                    border.width: root.searchBorderWidth
+                    border.color: root.searchBorderColor
 
                     RowLayout {
                         anchors.fill: parent
 
-                        anchors.leftMargin: 16
-                        anchors.rightMargin: 14
+                        anchors.leftMargin: root.searchPadding
+                        anchors.rightMargin: root.searchPadding
 
                         spacing: 12
 
-                        Text {
+                        Glyph {
                             text: "󰍉"
-
-                            color: root.textColor
-
-                            font.family: root.iconFont
-                            font.pixelSize: 23
+                            color: root.searchTextColor
+                            font.pixelSize: root.searchIconSize
                         }
 
                         TextField {
@@ -816,16 +886,19 @@ ShellRoot {
                             Layout.fillHeight: true
 
                             placeholderText: "Search for apps..."
-                            placeholderTextColor: root.mutedColor
+                            placeholderTextColor: root.searchPlaceholderColor
 
-                            color: root.textColor
-
+                            color: root.searchTextColor
                             font.family: root.uiFont
-                            font.pixelSize: 15
+                            font.pixelSize: root.fontSize
+
+                            verticalAlignment: TextInput.AlignVCenter
 
                             background: Item {}
 
                             selectByMouse: true
+
+                            Keys.priority: Keys.BeforeItem
 
                             onTextChanged: {
                                 root.selectedIndex =
@@ -837,23 +910,19 @@ ShellRoot {
                                     appList.positionViewAtBeginning()
                             }
 
-                            Keys.onPressed: event => {
+                            Keys.onPressed: event =>
                                 root.handleKey(event)
-                            }
                         }
 
-                        Text {
+                        Glyph {
                             visible: searchField.text.length > 0
 
                             text: "󰅖"
-                            color: root.mutedColor
-
-                            font.family: root.iconFont
-                            font.pixelSize: 19
+                            color: root.searchPlaceholderColor
+                            font.pixelSize: root.searchIconSize
 
                             MouseArea {
                                 anchors.fill: parent
-
                                 cursorShape: Qt.PointingHandCursor
 
                                 onClicked: {
@@ -866,86 +935,61 @@ ShellRoot {
                 }
 
                 // ================= CONTENT =================
-                //
-                // This area gets all remaining space.
-                // Footer is outside this area.
 
                 Item {
-                    id: contentArea
-
                     Layout.fillWidth: true
                     Layout.fillHeight: true
-
-                    Layout.minimumHeight: 0
-
                     clip: true
-
-                    // ================= HOME SCROLL =================
 
                     Flickable {
                         id: homeScroll
 
                         anchors.fill: parent
-
                         visible: root.homePage
 
                         contentWidth: width
                         contentHeight: homeContent.implicitHeight
 
-                        clip: true
-
                         boundsBehavior: Flickable.StopAtBounds
 
-                        flickableDirection: Flickable.VerticalFlick
-
                         function ensureVisible() {
-                            if (!root.homePage)
-                                return
-
+                            const i = root.selectedIndex
                             let item = null
 
-                            if (root.selectedIndex === 0) {
+                            if (i === 0)
                                 item = pinnedHeader
-                            } else if (
-                                root.selectedIndex >= root.pinnedStart &&
-                                root.selectedIndex < root.moreIndex
-                            ) {
+
+                            else if (i >= root.pinnedStart &&
+                                     i < root.moreIndex)
                                 item = pinnedRepeater.itemAt(
-                                    root.selectedIndex - root.pinnedStart
+                                    i - root.pinnedStart
                                 )
-                            } else if (
-                                root.selectedIndex === root.moreIndex
-                            ) {
+
+                            else if (i === root.moreIndex)
                                 item = recommendedHeader
-                            } else if (
-                                root.selectedIndex >= root.recommendedStart &&
-                                root.selectedIndex < root.powerIndex
-                            ) {
+
+                            else if (i >= root.recommendedStart &&
+                                     i < root.powerIndex)
                                 item = recommendedRepeater.itemAt(
-                                    root.selectedIndex -
-                                    root.recommendedStart
+                                    i - root.recommendedStart
                                 )
-                            }
 
                             if (!item)
                                 return
 
-                            let pos = item.mapToItem(
+                            const y = item.mapToItem(
                                 homeContent, 0, 0
-                            )
+                            ).y
 
-                            if (pos.y < contentY)
-                                contentY = pos.y
+                            if (y < contentY)
+                                contentY = y
 
-                            if (pos.y + item.height > contentY + height)
-                                contentY = pos.y + item.height - height
+                            if (y + item.height > contentY + height)
+                                contentY = y + item.height - height
 
                             contentY = Math.max(
                                 0,
-                                Math.min(
-                                    contentY,
-                                    Math.max(0, contentHeight - height)
-                                )
+                                Math.min(contentY, contentHeight - height)
                             )
                         }
 
@@ -955,79 +999,23 @@ ShellRoot {
                             width: homeScroll.width
                             spacing: 12
 
-                            // ================= PINNED HEADER =================
+                            // ================= PINNED =================
 
-                            Item {
+                            Header {
                                 id: pinnedHeader
 
                                 width: parent.width
                                 height: 34
+                                title: "Pinned"
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    spacing: 10
+                                Pill {
+                                    label: "All apps  ›"
+                                    current: root.selectedIndex === 0
 
-                                    Rectangle {
-                                        Layout.preferredWidth: 5
-                                        Layout.preferredHeight: 23
-
-                                        radius: 3
-                                        color: root.purple
-                                    }
-
-                                    Text {
-                                        text: "Pinned"
-
-                                        color: root.textColor
-
-                                        font.family: root.uiFont
-                                        font.pixelSize: 19
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Item {
-                                        Layout.fillWidth: true
-                                    }
-
-                                    Rectangle {
-                                        Layout.preferredWidth: 96
-                                        Layout.preferredHeight: 30
-
-                                        radius: 15
-
-                                        color: allAppsMouse.containsMouse ||
-                                               root.selectedIndex === 0
-                                            ? root.selectedColor
-                                            : "#35405b"
-
-                                        border.width: 1
-                                        border.color: "#485573"
-
-                                        Text {
-                                            anchors.centerIn: parent
-
-                                            text: "All apps  ›"
-                                            color: root.textColor
-
-                                            font.family: root.uiFont
-                                            font.pixelSize: 12
-                                        }
-
-                                        MouseArea {
-                                            id: allAppsMouse
-
-                                            anchors.fill: parent
-
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-
-                                            onClicked: root.openAllApps()
-                                        }
-                                    }
+                                    onActivated:
+                                        root.resetPage(true, false)
                                 }
                             }
-
-                            // ================= PINNED GRID =================
 
                             GridLayout {
                                 width: parent.width
@@ -1042,369 +1030,171 @@ ShellRoot {
                                     model: root.pinnedApps
 
                                     delegate: Rectangle {
-                                        id: pinnedApp
+                                        id: pin
 
                                         required property var modelData
                                         required property int index
 
-                                        property int navIndex:
-                                            root.pinnedStart + index
-
                                         Layout.fillWidth: true
                                         Layout.preferredWidth: 90
-                                        Layout.minimumHeight: 78
-                                        Layout.preferredHeight: 78
-                                        Layout.maximumHeight: 78
+                                        Layout.preferredHeight:
+                                            root.iconSize + 38
 
-                                        radius: 12
+                                        radius: 16
 
-                                        color: root.selectedIndex === navIndex
-                                            ? root.selectedColor
-                                            : pinnedMouse.containsMouse
-                                                ? root.hoverColor
+                                        color: root.selectedIndex ===
+                                               root.pinnedStart + index
+                                            ? root.active
+                                            : pinMouse.containsMouse
+                                                ? root.hover
                                                 : "transparent"
+
+                                        scale: pinMouse.pressed ? 0.95 : 1
 
                                         Behavior on color {
                                             ColorAnimation {
+                                                duration: 150
+                                            }
+                                        }
+
+                                        Behavior on scale {
+                                            NumberAnimation {
                                                 duration: 120
                                             }
                                         }
 
                                         Column {
                                             anchors.centerIn: parent
-
                                             width: parent.width - 8
                                             spacing: 6
 
-                                            Image {
+                                            AppIcon {
                                                 anchors.horizontalCenter:
                                                     parent.horizontalCenter
 
-                                                width: 42
-                                                height: 42
+                                                width: root.iconSize
+                                                height: root.iconSize
 
-                                                source: Quickshell.iconPath(
-                                                    pinnedApp.modelData.icon
-                                                )
-
-                                                fillMode: Image.PreserveAspectFit
-                                                asynchronous: true
+                                                app: pin.modelData
                                             }
 
-                                            Text {
+                                            Txt {
                                                 width: parent.width
+                                                text: pin.modelData.name
+                                                font.pixelSize: 11
 
-                                                text: pinnedApp.modelData.name
-                                                color: root.textColor
-
-                                                font.family: root.uiFont
-                                                font.pixelSize: 12
-
-                                                horizontalAlignment: Text.AlignHCenter
-                                                elide: Text.ElideRight
+                                                horizontalAlignment:
+                                                    Text.AlignHCenter
                                             }
                                         }
 
                                         MouseArea {
-                                            id: pinnedMouse
+                                            id: pinMouse
 
                                             anchors.fill: parent
-
                                             hoverEnabled: true
                                             cursorShape: Qt.PointingHandCursor
 
-                                            onClicked: {
-                                                root.launchApp(
-                                                    pinnedApp.modelData
-                                                )
-                                            }
+                                            onClicked:
+                                                root.launchApp(pin.modelData)
                                         }
                                     }
                                 }
                             }
 
-                            // ================= RECOMMENDED HEADER =================
+                            // ================= RECOMMENDED =================
 
-                            Item {
+                            Header {
                                 id: recommendedHeader
 
                                 width: parent.width
                                 height: 34
+                                title: "Recommended"
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    spacing: 10
+                                Pill {
+                                    label: "More  ›"
 
-                                    Rectangle {
-                                        Layout.preferredWidth: 5
-                                        Layout.preferredHeight: 23
+                                    current:
+                                        root.selectedIndex === root.moreIndex
 
-                                        radius: 3
-                                        color: root.purple
-                                    }
-
-                                    Text {
-                                        text: "Recommended"
-
-                                        color: root.textColor
-
-                                        font.family: root.uiFont
-                                        font.pixelSize: 19
-                                        font.weight: Font.DemiBold
-                                    }
-
-                                    Item {
-                                        Layout.fillWidth: true
-                                    }
-
-                                    Rectangle {
-                                        Layout.preferredWidth: 76
-                                        Layout.preferredHeight: 30
-
-                                        radius: 15
-
-                                        color: moreMouse.containsMouse ||
-                                               root.selectedIndex === root.moreIndex
-                                            ? root.selectedColor
-                                            : "#35405b"
-
-                                        border.width: 1
-                                        border.color: "#485573"
-
-                                        Text {
-                                            anchors.centerIn: parent
-
-                                            text: "More  ›"
-                                            color: root.textColor
-
-                                            font.family: root.uiFont
-                                            font.pixelSize: 12
-                                        }
-
-                                        MouseArea {
-                                            id: moreMouse
-
-                                            anchors.fill: parent
-
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-
-                                            onClicked: root.openRecommended()
-                                        }
-                                    }
+                                    onActivated:
+                                        root.resetPage(false, true)
                                 }
                             }
-
-                            // ================= RECOMMENDED GRID =================
 
                             GridLayout {
                                 width: parent.width
 
                                 columns: 2
-                                columnSpacing: 12
-                                rowSpacing: 4
+                                columnSpacing: 10
+                                rowSpacing: 6
 
                                 Repeater {
                                     id: recommendedRepeater
 
                                     model: root.recommendedApps.slice(0, 6)
 
-                                    delegate: Rectangle {
-                                        id: recommendedApp
-
+                                    delegate: AppRow {
                                         required property var modelData
                                         required property int index
 
-                                        property int navIndex:
+                                        Layout.fillWidth: true
+                                        Layout.preferredWidth: 100
+                                        Layout.preferredHeight: 50
+
+                                        app: modelData
+
+                                        description:
+                                            root.getDescription(modelData)
+
+                                        current:
+                                            root.selectedIndex ===
                                             root.recommendedStart + index
 
-                                        Layout.fillWidth: true
-
-                                        Layout.minimumHeight: 48
-                                        Layout.preferredHeight: 48
-                                        Layout.maximumHeight: 48
-
-                                        radius: 10
-
-                                        color: root.selectedIndex === navIndex
-                                            ? root.selectedColor
-                                            : recommendedMouse.containsMouse
-                                                ? root.hoverColor
-                                                : "transparent"
-
-                                        Behavior on color {
-                                            ColorAnimation {
-                                                duration: 120
-                                            }
-                                        }
-
-                                        RowLayout {
-                                            anchors.fill: parent
-                                            anchors.margins: 5
-
-                                            spacing: 12
-
-                                            Image {
-                                                Layout.preferredWidth: 34
-                                                Layout.preferredHeight: 34
-
-                                                source: Quickshell.iconPath(
-                                                    recommendedApp.modelData.icon
-                                                )
-
-                                                fillMode: Image.PreserveAspectFit
-                                                asynchronous: true
-                                            }
-
-                                            ColumnLayout {
-                                                Layout.fillWidth: true
-                                                spacing: 2
-
-                                                Text {
-                                                    Layout.fillWidth: true
-
-                                                    text: recommendedApp.modelData.name
-                                                    color: root.textColor
-
-                                                    font.family: root.uiFont
-                                                    font.pixelSize: 13
-
-                                                    elide: Text.ElideRight
-                                                }
-
-                                                Text {
-                                                    Layout.fillWidth: true
-
-                                                    text: root.getDescription(
-                                                        recommendedApp.modelData
-                                                    )
-
-                                                    color: root.mutedColor
-
-                                                    font.family: root.uiFont
-                                                    font.pixelSize: 11
-
-                                                    elide: Text.ElideRight
-                                                }
-                                            }
-                                        }
-
-                                        MouseArea {
-                                            id: recommendedMouse
-
-                                            anchors.fill: parent
-
-                                            hoverEnabled: true
-                                            cursorShape: Qt.PointingHandCursor
-
-                                            onClicked: {
-                                                root.launchApp(
-                                                    recommendedApp.modelData
-                                                )
-                                            }
-                                        }
+                                        onActivated:
+                                            root.launchApp(modelData)
                                     }
                                 }
                             }
                         }
                     }
 
-                    // ================= ALL APPS / SEARCH PAGE =================
+                    // ================= ALL APPS / SEARCH =================
 
                     ColumnLayout {
                         anchors.fill: parent
-
                         visible: !root.homePage
-
                         spacing: 10
 
-                        // ================= PAGE HEADER =================
-
-                        RowLayout {
+                        Header {
                             Layout.fillWidth: true
-                            Layout.preferredHeight: 34
 
-                            spacing: 10
+                            title: searchField.text.trim().length > 0
+                                ? "Search results"
+                                : root.recommendedPage
+                                    ? "Recommended"
+                                    : "All apps"
 
-                            Rectangle {
-                                Layout.preferredWidth: 5
-                                Layout.preferredHeight: 23
+                            Pill {
+                                label: "‹ Back"
 
-                                radius: 3
-                                color: root.purple
-                            }
-
-                            Text {
-                                text: searchField.text.trim().length > 0
-                                    ? "Search results"
-                                    : root.recommendedPage
-                                        ? "Recommended"
-                                        : "All apps"
-
-                                color: root.textColor
-
-                                font.family: root.uiFont
-                                font.pixelSize: 19
-                                font.weight: Font.DemiBold
-                            }
-
-                            Item {
-                                Layout.fillWidth: true
-                            }
-
-                            Rectangle {
-                                Layout.preferredWidth: 76
-                                Layout.preferredHeight: 30
-
-                                radius: 15
-
-                                color: backMouse.containsMouse
-                                    ? root.hoverColor
-                                    : root.surface
-
-                                Text {
-                                    anchors.centerIn: parent
-
-                                    text: "‹ Back"
-                                    color: root.textColor
-
-                                    font.family: root.uiFont
-                                    font.pixelSize: 12
-                                }
-
-                                MouseArea {
-                                    id: backMouse
-
-                                    anchors.fill: parent
-
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-
-                                    onClicked: root.goHome()
-                                }
+                                onActivated:
+                                    root.resetPage(false, false)
                             }
                         }
 
-                        // ================= EMPTY STATE =================
-
-                        Text {
+                        Txt {
                             visible: root.listApps.length === 0
 
                             Layout.fillWidth: true
                             Layout.fillHeight: true
 
                             text: "No applications found"
-
-                            color: root.mutedColor
-
-                            font.family: root.uiFont
-                            font.pixelSize: 15
+                            color: root.muted
 
                             horizontalAlignment: Text.AlignHCenter
                             verticalAlignment: Text.AlignVCenter
                         }
-
-                        // ================= APPLICATION LIST =================
 
                         ListView {
                             id: appList
@@ -1413,261 +1203,133 @@ ShellRoot {
 
                             Layout.fillWidth: true
                             Layout.fillHeight: true
-                            Layout.minimumHeight: 0
 
                             clip: true
                             spacing: 5
 
                             model: root.listApps
-
                             boundsBehavior: Flickable.StopAtBounds
 
-                            delegate: Rectangle {
-                                id: listApp
-
+                            delegate: AppRow {
                                 required property var modelData
                                 required property int index
 
                                 width: appList.width
                                 height: 54
 
-                                radius: 11
+                                app: modelData
 
-                                color: root.selectedIndex === index
-                                    ? root.selectedColor
-                                    : listMouse.containsMouse
-                                        ? root.hoverColor
-                                        : "transparent"
+                                description:
+                                    root.getDescription(modelData)
 
-                                Behavior on color {
-                                    ColorAnimation {
-                                        duration: 120
-                                    }
-                                }
+                                current: root.selectedIndex === index
 
-                                RowLayout {
-                                    anchors.fill: parent
-                                    anchors.margins: 8
-
-                                    spacing: 14
-
-                                    Image {
-                                        Layout.preferredWidth: 36
-                                        Layout.preferredHeight: 36
-
-                                        source: Quickshell.iconPath(
-                                            listApp.modelData.icon
-                                        )
-
-                                        fillMode: Image.PreserveAspectFit
-                                        asynchronous: true
-                                    }
-
-                                    ColumnLayout {
-                                        Layout.fillWidth: true
-                                        spacing: 2
-
-                                        Text {
-                                            Layout.fillWidth: true
-
-                                            text: listApp.modelData.name
-                                            color: root.textColor
-
-                                            font.family: root.uiFont
-                                            font.pixelSize: 14
-                                            font.weight: Font.Medium
-
-                                            elide: Text.ElideRight
-                                        }
-
-                                        Text {
-                                            Layout.fillWidth: true
-
-                                            text: root.getDescription(
-                                                listApp.modelData
-                                            )
-
-                                            color: root.mutedColor
-
-                                            font.family: root.uiFont
-                                            font.pixelSize: 11
-
-                                            elide: Text.ElideRight
-                                        }
-                                    }
-                                }
-
-                                MouseArea {
-                                    id: listMouse
-
-                                    anchors.fill: parent
-
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
-
-                                    onClicked: {
-                                        root.launchApp(
-                                            listApp.modelData
-                                        )
-                                    }
-                                }
+                                onActivated:
+                                    root.launchApp(modelData)
                             }
                         }
                     }
                 }
 
-                // ================= FOOTER SEPARATOR =================
+                // ================= FOOTER =================
 
                 Rectangle {
                     Layout.fillWidth: true
-
-                    Layout.minimumHeight: 1
                     Layout.preferredHeight: 1
-                    Layout.maximumHeight: 1
 
-                    color: "#46516e"
+                    color: root.separatorColor
                 }
 
-                // ================= FIXED FOOTER =================
-                //
-                // Fixed height: recommended section cannot
-                // shrink or push this footer.
-
-                Item {
-                    id: footer
-
+                RowLayout {
                     Layout.fillWidth: true
-
-                    Layout.minimumHeight: 46
                     Layout.preferredHeight: 46
                     Layout.maximumHeight: 46
 
-                    RowLayout {
-                        anchors.fill: parent
+                    spacing: 12
 
-                        anchors.leftMargin: 4
-                        anchors.rightMargin: 4
+                    Rectangle {
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        radius: 18
 
-                        spacing: 12
+                        color: root.hover
 
-                        // ================= PROFILE =================
+                        Glyph {
+                            anchors.centerIn: parent
+                            text: "󰀄"
+                            color: root.foreground
+                        }
+                    }
 
-                        Rectangle {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
+                    Txt {
+                        text: "Raiyan"
+                        font.pixelSize: root.fontSize
+                        font.weight: Font.DemiBold
+                    }
 
-                            radius: 20
+                    Item {
+                        Layout.fillWidth: true
+                    }
 
-                            color: "#424c6a"
+                    Rectangle {
+                        implicitWidth: 36
+                        implicitHeight: 36
+                        radius: 18
 
-                            border.width: 1
-                            border.color: "#657094"
+                        color: powerMouse.containsMouse ||
+                               root.powerMenu ||
+                               root.selectedIndex === root.powerIndex
+                            ? root.active
+                            : root.hover
 
-                            clip: true
-
-                            Text {
-                                anchors.centerIn: parent
-
-                                text: "󰀄"
-                                color: root.purple
-
-                                font.family: root.iconFont
-                                font.pixelSize: 22
-                            }
+                        Glyph {
+                            anchors.centerIn: parent
+                            text: "󰐥"
+                            color: root.foreground
                         }
 
-                        Text {
-                            text: "Raiyan"
-                            color: root.textColor
+                        MouseArea {
+                            id: powerMouse
 
-                            font.family: root.uiFont
-                            font.pixelSize: 15
-                            font.weight: Font.Medium
-                        }
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
 
-                        Item {
-                            Layout.fillWidth: true
-                        }
-
-                        // ================= POWER BUTTON =================
-
-                        Rectangle {
-                            Layout.preferredWidth: 40
-                            Layout.preferredHeight: 40
-
-                            radius: 20
-
-                            color: powerMouse.containsMouse ||
-                                   root.powerMenu ||
-                                   root.selectedIndex === root.powerIndex
-                                ? root.selectedColor
-                                : "#35405b"
-
-                            border.width: 1
-                            border.color: "#4c597a"
-
-                            Behavior on color {
-                                ColorAnimation {
-                                    duration: 120
-                                }
-                            }
-
-                            Text {
-                                anchors.centerIn: parent
-
-                                text: "󰐥"
-                                color: root.textColor
-
-                                font.family: root.iconFont
-                                font.pixelSize: 21
-                            }
-
-                            MouseArea {
-                                id: powerMouse
-
-                                anchors.fill: parent
-
-                                hoverEnabled: true
-                                cursorShape: Qt.PointingHandCursor
-
-                                onClicked: root.togglePower()
-                            }
+                            onClicked: root.togglePower()
                         }
                     }
                 }
             }
 
-            // ================= POWER POPUP =================
+            // ================= POWER MENU =================
 
             Rectangle {
-                id: powerPopup
-
                 visible: root.powerMenu
-
                 z: 100
 
                 width: 180
                 height: powerColumn.implicitHeight + 16
 
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
+                anchors {
+                    right: parent.right
+                    bottom: parent.bottom
 
-                anchors.rightMargin: 24
-                anchors.bottomMargin: 78
+                    rightMargin: root.padding
+                    bottomMargin: root.padding + 50
+                }
 
-                radius: 15
+                radius: 16
+                color: root.backgroundColor
 
-                color: "#f0212a42"
-
-                border.width: 1
-                border.color: "#596585"
+                border.width: root.borderWidth
+                border.color: root.borderColor
 
                 Column {
                     id: powerColumn
 
-                    anchors.fill: parent
-                    anchors.margins: 8
-
+                    x: 8
+                    y: 8
+                    width: parent.width - 16
                     spacing: 3
 
                     Repeater {
@@ -1681,54 +1343,38 @@ ShellRoot {
 
                             width: powerColumn.width
                             height: 36
+                            radius: 10
 
-                            radius: 8
-
-                            color: root.powerSelected === index ||
-                                   itemMouse.containsMouse
-                                ? root.selectedColor
+                            color: root.powerSelected === index
+                                ? root.active
                                 : "transparent"
 
                             RowLayout {
                                 anchors.fill: parent
                                 anchors.leftMargin: 10
-
                                 spacing: 12
 
-                                Text {
+                                Glyph {
                                     text: powerItem.modelData.icon
-                                    color: root.textColor
-
-                                    font.family: root.iconFont
-                                    font.pixelSize: 19
+                                    color: root.foreground
                                 }
 
-                                Text {
+                                Txt {
+                                    Layout.fillWidth: true
                                     text: powerItem.modelData.name
-                                    color: root.textColor
-
-                                    font.family: root.uiFont
-                                    font.pixelSize: 13
                                 }
                             }
 
                             MouseArea {
-                                id: itemMouse
-
                                 anchors.fill: parent
-
                                 hoverEnabled: true
                                 cursorShape: Qt.PointingHandCursor
 
-                                onEntered: {
+                                onEntered:
                                     root.powerSelected = powerItem.index
-                                }
 
-                                onClicked: {
-                                    root.runCommand(
-                                        powerItem.modelData.cmd
-                                    )
-                                }
+                                onClicked:
+                                    root.runCommand(powerItem.modelData.cmd)
                             }
                         }
                     }
@@ -1736,4 +1382,4 @@ ShellRoot {
             }
         }
     }
-} 
+}

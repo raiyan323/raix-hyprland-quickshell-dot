@@ -1,4 +1,8 @@
+
 import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+
 import Quickshell
 import Quickshell.Io
 import Quickshell.Wayland
@@ -6,296 +10,598 @@ import Quickshell.Wayland
 Item {
     id: root
 
-    width: 32
-    height: 32
+    implicitWidth: 36
+    implicitHeight: 36
 
-    property bool wifiEnabled: false
-    property string connectedName: ""
-    property var networks: []
-    property string statusMessage: ""
-    property bool connecting: false
-    property bool passwordMode: false
-    property string selectedNetwork: ""
+    // =====================================================
+    // SETTINGS
+    // =====================================================
 
-    readonly property bool opened: popup.visible
+    property string configPath:
+        Quickshell.env("HOME") +
+        "/.config/quickshell/raix-settings/system.json"
 
-    readonly property string iconFont: "JetBrainsMono Nerd Font"
-    readonly property string textFont: "Inter"
+    property var defaults: ({
+        popupBackground: "#171b22",
+        popupOpacity: 0.92,
+        popupSurface: "#222a34",
+        popupHover: "#303b49",
+        popupBorderColor: "#454d59",
+        popupForeground: "#e4e8ef",
+        popupMuted: "#aab2be",
+        popupAccent: "#aabccc",
+        popupRadius: 22,
+        popupBorderWidth: 1,
+        popupWidth: 360,
+        popupButtonRadius: 14,
+        popupButtonHeight: 62,
+        popupFontFamily: "Inter",
+        popupFontSize: 13,
+        popupIconSize: 22
+    })
 
-    // ================= THEME =================
+    property var config: Object.assign({}, defaults)
 
-    readonly property color background: "#f21b202c"
-    readonly property color surface: "#252d3b"
-    readonly property color hoverColor: "#303b4c"
-    readonly property color accent: "#a9bce8"
-    readonly property color textColor: "#e5eaf5"
-    readonly property color subText: "#a0acc2"
-    readonly property color borderColor: "#354052"
+    property color backgroundColor: "#171b22"
+    property color surfaceColor: "#222a34"
+    property color hoverColor: "#303b49"
+    property color foregroundColor: "#e4e8ef"
+    property color mutedColor: "#aab2be"
+    property color accentColor: "#aabccc"
+    property color borderColor: "#454d59"
 
-    readonly property string wifiIcon:
-        !wifiEnabled ? "󰖪" : "󰖩"
+    property real opacityValue: 0.92
+    property int cornerRadius: 22
+    property int borderWidth: 1
+    property int buttonRadius: 14
+    property int buttonHeight: 62
+    property int popupWidth: 360
+    property int fontSize: 13
+    property int iconSize: 22
+    property string fontFamily: "Inter"
 
-    // ================= FUNCTIONS =================
+    function applyConfig() {
+        backgroundColor = config.popupBackground || defaults.popupBackground
+        surfaceColor = config.popupSurface || defaults.popupSurface
+        hoverColor = config.popupHover || defaults.popupHover
+        foregroundColor = config.popupForeground || defaults.popupForeground
+        mutedColor = config.popupMuted || defaults.popupMuted
+        accentColor = config.popupAccent || defaults.popupAccent
+        borderColor = config.popupBorderColor || defaults.popupBorderColor
 
-    function closePopup() {
-        popup.visible = false
+        opacityValue = Math.max(
+            0, Math.min(1, Number(config.popupOpacity ?? 0.92))
+        )
+
+        cornerRadius = Math.max(
+            0, Math.min(40, Number(config.popupRadius ?? 22))
+        )
+
+        borderWidth = Math.max(
+            0, Math.min(5, Number(config.popupBorderWidth ?? 1))
+        )
+
+        buttonRadius = Math.max(
+            0, Math.min(30, Number(config.popupButtonRadius ?? 14))
+        )
+
+        buttonHeight = Math.max(
+            40, Math.min(100, Number(config.popupButtonHeight ?? 62))
+        )
+
+        popupWidth = Math.max(
+            280, Math.min(600, Number(config.popupWidth ?? 360))
+        )
+
+        fontSize = Math.max(
+            9, Math.min(24, Number(config.popupFontSize ?? 13))
+        )
+
+        iconSize = Math.max(
+            12, Math.min(40, Number(config.popupIconSize ?? 22))
+        )
+
+        fontFamily = config.popupFontFamily || "Inter"
     }
 
-    function togglePopup() {
-        if (popup.visible) {
-            closePopup()
-        } else {
-            passwordMode = false
-            selectedNetwork = ""
-            popup.visible = true
+    FileView {
+        id: settingsFile
 
-            if (wifiEnabled)
-                refreshNetworks()
+        path: root.configPath
+        watchChanges: true
+
+        onLoaded: {
+            try {
+                const raw = settingsFile.text()
+                const parsed = raw.trim().length > 0
+                    ? JSON.parse(raw)
+                    : {}
+
+                root.config = Object.assign({}, root.defaults, parsed)
+                root.applyConfig()
+            } catch (error) {
+                console.warn("WiFi settings error:", error)
+                root.config = Object.assign({}, root.defaults)
+                root.applyConfig()
+            }
+        }
+
+        onFileChanged: reload()
+
+        onLoadFailed: error => {
+            console.warn("WiFi settings load failed:", error)
+            root.config = Object.assign({}, root.defaults)
+            root.applyConfig()
         }
     }
 
-    function toggleWifi() {
-        if (radioProcess.running)
+    // =====================================================
+    // STATE
+    // =====================================================
+
+    property bool popupOpen: false
+    property bool wifiEnabled: false
+    property bool scanning: false
+    property bool connecting: false
+    property bool wifiTogglePending: false
+
+    property string currentSsid: ""
+    property string selectedSsid: ""
+    property string selectedSecurity: ""
+    property string password: ""
+    property string statusMessage: "Ready"
+
+    property var networks: []
+
+    // =====================================================
+    // HELPERS
+    // =====================================================
+
+    function parseNmcliLine(line) {
+        let result = []
+        let value = ""
+        let escaped = false
+
+        for (let i = 0; i < line.length; i++) {
+            const ch = line[i]
+
+            if (escaped) {
+                value += ch
+                escaped = false
+            } else if (ch === "\\") {
+                escaped = true
+            } else if (ch === ":") {
+                result.push(value)
+                value = ""
+            } else {
+                value += ch
+            }
+        }
+
+        result.push(value)
+        return result
+    }
+
+    function parseNetworks(data) {
+        let result = []
+        const lines = data.split("\n")
+
+        for (let i = 0; i < lines.length; i++) {
+            const line = lines[i].trim()
+
+            if (!line)
+                continue
+
+            const fields = parseNmcliLine(line)
+
+            if (fields.length < 4)
+                continue
+
+            const inUse = fields[0] === "*"
+            const ssid = fields[1]
+            const signal = Number(fields[2]) || 0
+            const security = fields[3]
+
+            if (!ssid)
+                continue
+
+            let existing = result.find(n => n.ssid === ssid)
+
+            if (existing) {
+                if (signal > existing.signal) {
+                    existing.signal = signal
+                    existing.security = security
+                    existing.inUse = inUse
+                }
+            } else {
+                result.push({
+                    ssid: ssid,
+                    signal: signal,
+                    security: security,
+                    inUse: inUse
+                })
+            }
+        }
+
+        result.sort((a, b) => {
+            if (a.inUse) return -1
+            if (b.inUse) return 1
+            return b.signal - a.signal
+        })
+
+        networks = result
+    }
+
+    function signalIcon(signal) {
+        if (signal >= 75) return "󰤨"
+        if (signal >= 50) return "󰤥"
+        if (signal >= 25) return "󰤢"
+        return "󰤟"
+    }
+
+    // =====================================================
+    // WIFI STATUS
+    // =====================================================
+
+    function refreshStatus() {
+        if (statusProcess.running)
             return
 
-        radioProcess.command = [
+        statusProcess.output = ""
+        statusProcess.running = true
+    }
+
+    Process {
+        id: statusProcess
+
+        property string output: ""
+
+        command: [
+            "nmcli",
+            "-t",
+            "-f", "WIFI",
+            "general"
+        ]
+
+        stdout: SplitParser {
+            onRead: data => {
+                statusProcess.output += data
+            }
+        }
+
+        onExited: exitCode => {
+            if (exitCode === 0 && !root.wifiTogglePending) {
+                root.wifiEnabled =
+                    statusProcess.output.trim() === "enabled"
+            }
+
+            if (root.wifiEnabled && root.popupOpen)
+                root.scanNetworks()
+        }
+    }
+
+    // =====================================================
+    // CURRENT CONNECTION
+    // =====================================================
+
+    function refreshConnection() {
+        if (connectionStatusProcess.running)
+            return
+
+        connectionStatusProcess.output = ""
+        connectionStatusProcess.running = true
+    }
+
+    Process {
+        id: connectionStatusProcess
+
+        property string output: ""
+
+        command: [
+            "nmcli",
+            "-t",
+            "--escape", "yes",
+            "-f", "ACTIVE,SSID",
+            "device", "wifi"
+        ]
+
+        stdout: SplitParser {
+            onRead: data => {
+                connectionStatusProcess.output += data + "\n"
+            }
+        }
+
+        onExited: exitCode => {
+            if (exitCode !== 0)
+                return
+
+            const lines = connectionStatusProcess.output.split("\n")
+
+            root.currentSsid = ""
+
+            for (let i = 0; i < lines.length; i++) {
+                const fields = root.parseNmcliLine(lines[i])
+
+                if (fields.length >= 2 && fields[0] === "yes") {
+                    root.currentSsid = fields[1]
+                    break
+                }
+            }
+        }
+    }
+
+    // =====================================================
+    // WIFI SCAN
+    // =====================================================
+
+    function scanNetworks() {
+        if (!wifiEnabled) {
+            networks = []
+            statusMessage = "Wi-Fi is turned off"
+            return
+        }
+
+        if (scanProcess.running)
+            return
+
+        scanning = true
+        statusMessage = "Scanning networks..."
+
+        scanProcess.output = ""
+        scanProcess.running = true
+    }
+
+    Process {
+        id: scanProcess
+
+        property string output: ""
+
+        command: [
+            "nmcli",
+            "-t",
+            "--escape", "yes",
+            "-f", "IN-USE,SSID,SIGNAL,SECURITY",
+            "device", "wifi", "list",
+            "--rescan", "yes"
+        ]
+
+        stdout: SplitParser {
+            onRead: data => {
+                scanProcess.output += data + "\n"
+            }
+        }
+
+        onExited: exitCode => {
+            root.scanning = false
+
+            if (exitCode === 0) {
+                root.parseNetworks(scanProcess.output)
+                root.refreshConnection()
+
+                root.statusMessage =
+                    root.networks.length > 0
+                        ? root.networks.length + " networks found"
+                        : "No networks found"
+            } else {
+                root.statusMessage = "Unable to scan networks"
+            }
+        }
+    }
+
+    // =====================================================
+    // WIFI TOGGLE
+    // =====================================================
+
+    function toggleWifi() {
+        if (wifiToggleProcess.running)
+            return
+
+        const targetState = !wifiEnabled
+
+        wifiEnabled = targetState
+        wifiTogglePending = true
+
+        statusMessage = targetState
+            ? "Turning Wi-Fi on..."
+            : "Turning Wi-Fi off..."
+
+        networks = []
+
+        wifiToggleProcess.command = [
             "nmcli",
             "radio",
             "wifi",
-            wifiEnabled ? "off" : "on"
+            targetState ? "on" : "off"
         ]
 
-        radioProcess.running = true
+        wifiToggleProcess.running = true
     }
 
-    function refreshNetworks() {
-        if (wifiEnabled && !networkProcess.running)
-            networkProcess.running = true
-    }
+    Process {
+        id: wifiToggleProcess
 
-    function connectNetwork(ssid, secured) {
-        if (connecting || ssid === connectedName)
-            return
+        command: ["nmcli", "radio", "wifi", "on"]
 
-        if (secured) {
-            selectedNetwork = ssid
-            passwordInput.text = ""
-            passwordMode = true
-            passwordInput.forceActiveFocus()
-        } else {
-            startConnection(ssid, "")
+        onExited: exitCode => {
+            root.wifiTogglePending = false
+
+            if (exitCode !== 0) {
+                root.statusMessage = "Unable to change Wi-Fi state"
+            }
+
+            root.refreshTimer.restart()
         }
     }
 
-    function startConnection(ssid, password) {
-        if (connecting || connectProcess.running)
+    Timer {
+        id: refreshTimer
+
+        interval: 500
+        repeat: false
+
+        onTriggered: {
+            root.refreshStatus()
+            root.refreshConnection()
+        }
+    }
+
+    // =====================================================
+    // CONNECT
+    // =====================================================
+
+    function selectNetwork(ssid, security) {
+        if (connecting)
+            return
+
+        selectedSsid = ssid
+        selectedSecurity = security
+
+        if (security && security.length > 0) {
+            password = ""
+            passwordInput.text = ""
+            passwordPage.visible = true
+
+            Qt.callLater(function() {
+                if (passwordPage.visible && root.popupOpen)
+                    passwordInput.forceActiveFocus()
+            })
+        } else {
+            connectToNetwork(ssid, "")
+        }
+    }
+
+    function connectToNetwork(ssid, pass) {
+        if (connecting)
             return
 
         connecting = true
         statusMessage = "Connecting..."
 
+        connectProcess.output = ""
+
         let args = [
             "nmcli",
-            "--wait", "25",
-            "device", "wifi", "connect", ssid
+            "device",
+            "wifi",
+            "connect",
+            ssid
         ]
 
-        if (password !== "")
-            args.push("password", password)
+        if (pass.length > 0) {
+            args.push("password")
+            args.push(pass)
+        }
 
         connectProcess.command = args
         connectProcess.running = true
-
-        passwordInput.text = ""
-        passwordMode = false
-        selectedNetwork = ""
     }
-
-    function signalIcon(strength) {
-        if (strength >= 75)
-            return "󰤨"
-
-        if (strength >= 50)
-            return "󰤥"
-
-        if (strength >= 25)
-            return "󰤢"
-
-        return "󰤟"
-    }
-
-    // ================= WIFI RADIO =================
-
-    Process {
-        id: radioProcess
-
-        onExited: {
-            if (!stateProcess.running)
-                stateProcess.running = true
-        }
-    }
-
-    Process {
-        id: stateProcess
-
-        command: ["nmcli", "radio", "wifi"]
-        running: true
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                root.wifiEnabled =
-                    text.trim() === "enabled"
-
-                if (!root.wifiEnabled) {
-                    root.connectedName = ""
-                    root.networks = []
-                    root.passwordMode = false
-                    passwordInput.text = ""
-                } else {
-                    root.refreshNetworks()
-                }
-            }
-        }
-    }
-
-    // ================= NETWORK LIST =================
-
-    Process {
-        id: networkProcess
-
-        command: [
-            "nmcli",
-            "-t",
-            "--escape", "no",
-            "-f", "IN-USE,SIGNAL,SECURITY,SSID",
-            "device", "wifi", "list",
-            "--rescan", "no"
-        ]
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (!root.wifiEnabled)
-                    return
-
-                let lines = text.trim().split("\n")
-                let result = []
-                let active = ""
-                let seen = {}
-
-                for (let i = 0; i < lines.length; i++) {
-                    let parts = lines[i].split(":")
-
-                    if (parts.length < 4)
-                        continue
-
-                    let inUse = parts[0].trim() === "*"
-                    let signal = Number(parts[1])
-                    let security = parts[2].trim()
-                    let ssid = parts.slice(3).join(":").trim()
-
-                    if (ssid === "")
-                        continue
-
-                    if (inUse)
-                        active = ssid
-
-                    if (seen[ssid])
-                        continue
-
-                    seen[ssid] = true
-
-                    result.push({
-                        name: ssid,
-                        signal: signal,
-                        secured: security !== "" &&
-                                 security !== "--",
-                        active: inUse
-                    })
-                }
-
-                result.sort(function(a, b) {
-                    if (a.active !== b.active)
-                        return a.active ? -1 : 1
-
-                    return b.signal - a.signal
-                })
-
-                root.connectedName = active
-                root.networks = result
-            }
-        }
-    }
-
-    // ================= CONNECTION =================
 
     Process {
         id: connectProcess
 
-        onExited: (exitCode, exitStatus) => {
+        property string output: ""
+
+        command: ["nmcli", "device", "wifi", "connect", ""]
+
+        stdout: SplitParser {
+            onRead: data => {
+                connectProcess.output += data + "\n"
+            }
+        }
+
+        stderr: SplitParser {
+            onRead: data => {
+                connectProcess.output += data + "\n"
+            }
+        }
+
+        onExited: exitCode => {
             root.connecting = false
 
-            root.statusMessage = exitCode === 0
-                ? "Connected successfully"
-                : "Connection failed"
+            if (exitCode === 0) {
+                root.statusMessage = "Connected successfully"
+                root.password = ""
+                passwordPage.visible = false
+                passwordInput.text = ""
 
-            root.refreshNetworks()
-            messageTimer.restart()
+                root.refreshTimer.restart()
+                root.scanTimer.restart()
+            } else {
+                root.statusMessage = "Connection failed"
+
+                Qt.callLater(function() {
+                    if (root.popupOpen)
+                        passwordInput.forceActiveFocus()
+                })
+            }
         }
     }
 
     Timer {
-        id: messageTimer
+        id: scanTimer
 
-        interval: 4000
+        interval: 1200
         repeat: false
 
-        onTriggered: root.statusMessage = ""
-    }
-
-    Timer {
-        interval: 5000
-        running: true
-        repeat: true
-
         onTriggered: {
-            if (!stateProcess.running)
-                stateProcess.running = true
+            root.refreshConnection()
+            root.scanNetworks()
         }
     }
 
-    // ================= BAR BUTTON =================
+    // =====================================================
+    // POPUP
+    // =====================================================
+
+    function togglePopup() {
+        popupOpen = !popupOpen
+
+        if (popupOpen) {
+            passwordPage.visible = false
+            refreshStatus()
+            refreshConnection()
+        }
+    }
+
+    function closePopup() {
+        popupOpen = false
+        passwordPage.visible = false
+    }
+
+    // =====================================================
+    // WIFI BUTTON
+    // =====================================================
 
     Rectangle {
         anchors.fill: parent
+
         radius: 10
 
-        color: root.opened
+        color: buttonMouse.containsMouse
             ? root.hoverColor
-            : barMouse.containsMouse
-              ? Qt.rgba(1, 1, 1, 0.06)
-              : "transparent"
+            : "transparent"
 
         Behavior on color {
             ColorAnimation {
-                duration: 150
+                duration: 140
             }
         }
 
         Text {
             anchors.centerIn: parent
 
-            text: root.wifiIcon
+            text: root.wifiEnabled ? "󰤨" : "󰤭"
 
             color: root.wifiEnabled
-                ? root.textColor
-                : "#808899"
+                ? root.foregroundColor
+                : root.mutedColor
 
-            font.family: root.iconFont
-            font.pixelSize: 19
+            font.family: "JetBrainsMono Nerd Font"
+            font.pixelSize: 20
         }
 
         MouseArea {
-            id: barMouse
+            id: buttonMouse
 
             anchors.fill: parent
             hoverEnabled: true
@@ -305,15 +611,14 @@ Item {
         }
     }
 
-    // ================= WIFI POPUP =================
+    // =====================================================
+    // POPUP WINDOW
+    // =====================================================
 
     PopupWindow {
         id: popup
 
-        // Popup controls its own visibility.
-        // No separate opened state.
-
-        visible: false
+        visible: root.popupOpen
 
         anchor.item: root
         anchor.edges: Edges.Bottom | Edges.Right
@@ -321,566 +626,595 @@ Item {
 
         grabFocus: true
 
-        implicitWidth: 340
-        implicitHeight: root.passwordMode ? 190 : 380
-
-        color: "transparent"
-
-        // IMPORTANT: Reset state when popup closes.
-
         onVisibleChanged: {
             if (!visible) {
-                root.passwordMode = false
-                root.selectedNetwork = ""
-                passwordInput.text = ""
+                root.popupOpen = false
+                passwordPage.visible = false
             }
         }
+
+        implicitWidth: root.popupWidth
+        implicitHeight: 470
+
+        color: "transparent"
 
         Rectangle {
             anchors.fill: parent
 
-            radius: 22
-            color: root.background
+            radius: root.cornerRadius
 
-            border.width: 1
+            color: Qt.rgba(
+                root.backgroundColor.r,
+                root.backgroundColor.g,
+                root.backgroundColor.b,
+                root.opacityValue
+            )
+
+            border.width: root.borderWidth
             border.color: root.borderColor
 
-            // ================= MAIN WIFI PAGE =================
+            clip: true
 
-            Item {
+            ColumnLayout {
                 anchors.fill: parent
-                visible: !root.passwordMode
+                anchors.margins: 16
 
-                // HEADER ICON
+                spacing: 12
 
-                Rectangle {
-                    x: 16
-                    y: 16
+                // HEADER
 
-                    width: 44
-                    height: 44
-                    radius: 14
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 10
 
-                    color: root.wifiEnabled
-                        ? "#354563"
-                        : root.surface
+                    Rectangle {
+                        Layout.preferredWidth: 42
+                        Layout.preferredHeight: 42
 
-                    Text {
-                        anchors.centerIn: parent
+                        radius: 13
+                        color: root.surfaceColor
 
-                        text: root.wifiIcon
-                        color: root.accent
+                        Text {
+                            anchors.centerIn: parent
+                            text: "󰤨"
 
-                        font.family: root.iconFont
-                        font.pixelSize: 24
-                    }
-                }
-
-                // HEADER TEXT
-
-                Column {
-                    x: 72
-                    y: 18
-                    spacing: 3
-
-                    Text {
-                        text: "Wi-Fi"
-                        color: root.textColor
-
-                        font.family: root.textFont
-                        font.pixelSize: 17
-                        font.bold: true
-                    }
-
-                    Text {
-                        width: 155
-                        elide: Text.ElideRight
-
-                        text: !root.wifiEnabled
-                            ? "Disabled"
-                            : root.connectedName !== ""
-                              ? root.connectedName
-                              : "Not connected"
-
-                        color: root.subText
-
-                        font.family: root.textFont
-                        font.pixelSize: 12
-                    }
-                }
-
-                // ================= WIFI SWITCH =================
-
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 16
-
-                    y: 25
-
-                    width: 46
-                    height: 26
-                    radius: 13
-
-                    color: root.wifiEnabled
-                        ? root.accent
-                        : "#515a6b"
-
-                    Behavior on color {
-                        ColorAnimation {
-                            duration: 180
+                            color: root.accentColor
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: root.iconSize
                         }
                     }
 
+                    ColumnLayout {
+                        Layout.fillWidth: true
+                        spacing: 3
+
+                        Text {
+                            text: "Wi-Fi"
+
+                            color: root.foregroundColor
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize + 4
+                            font.weight: Font.DemiBold
+                        }
+
+                        Text {
+                            text: root.currentSsid.length > 0
+                                ? root.currentSsid
+                                : root.wifiEnabled
+                                    ? "Wireless networks"
+                                    : "Wi-Fi disabled"
+
+                            color: root.mutedColor
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize - 1
+
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
+                        }
+                    }
+
+                    // WIFI SWITCH
+
                     Rectangle {
-                        width: 20
-                        height: 20
-                        radius: 10
+                        Layout.preferredWidth: 48
+                        Layout.preferredHeight: 30
 
-                        x: root.wifiEnabled ? 23 : 3
-
-                        anchors.verticalCenter: parent.verticalCenter
+                        radius: 15
 
                         color: root.wifiEnabled
-                            ? "#202735"
-                            : "#e5eaf5"
+                            ? "#687786"
+                            : root.hoverColor
 
-                        Behavior on x {
-                            NumberAnimation {
+                        border.width: 1
+                        border.color: root.wifiEnabled
+                            ? "#8796a4"
+                            : root.borderColor
+
+                        Behavior on color {
+                            ColorAnimation {
                                 duration: 180
                                 easing.type: Easing.OutCubic
                             }
                         }
+
+                        Behavior on border.color {
+                            ColorAnimation {
+                                duration: 180
+                            }
+                        }
+
+                        Rectangle {
+                            width: 22
+                            height: 22
+
+                            radius: 11
+
+                            y: 3
+                            x: root.wifiEnabled ? 22 : 3
+
+                            color: root.wifiEnabled
+                                ? "#d0d7de"
+                                : "#929eaa"
+
+                            Behavior on x {
+                                NumberAnimation {
+                                    duration: 200
+                                    easing.type: Easing.OutCubic
+                                }
+                            }
+
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 160
+                                }
+                            }
+                        }
+
+                        MouseArea {
+                            anchors.fill: parent
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: root.toggleWifi()
+                        }
                     }
 
-                    MouseArea {
-                        anchors.fill: parent
-                        anchors.margins: -5
+                    // REFRESH BUTTON
 
-                        cursorShape: Qt.PointingHandCursor
+                    Rectangle {
+                        Layout.preferredWidth: 36
+                        Layout.preferredHeight: 36
 
-                        onClicked: root.toggleWifi()
+                        radius: root.buttonRadius
+
+                        color: refreshMouse.containsMouse
+                            ? root.hoverColor
+                            : root.surfaceColor
+
+                        Behavior on color {
+                            ColorAnimation {
+                                duration: 140
+                            }
+                        }
+
+                        Text {
+                            anchors.centerIn: parent
+
+                            text: "󰑐"
+
+                            color: root.accentColor
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: root.iconSize
+                        }
+
+                        MouseArea {
+                            id: refreshMouse
+
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+
+                            onClicked: root.scanNetworks()
+                        }
                     }
                 }
 
-                // ================= DIVIDER =================
-
                 Rectangle {
-                    x: 16
-                    y: 76
-
-                    width: parent.width - 32
+                    Layout.fillWidth: true
                     height: 1
-
                     color: root.borderColor
                 }
 
-                // ================= NETWORK HEADER =================
+                // NETWORK TITLE
 
-                Text {
-                    x: 18
-                    y: 90
-
-                    text: "Available networks"
-                    color: root.subText
-
-                    font.family: root.textFont
-                    font.pixelSize: 13
-                    font.weight: Font.Medium
-                }
-
-                // ================= REFRESH BUTTON =================
-
-                Rectangle {
-                    anchors.right: parent.right
-                    anchors.rightMargin: 16
-
-                    y: 83
-
-                    width: 32
-                    height: 32
-                    radius: 10
-
-                    visible: root.wifiEnabled
-
-                    color: refreshMouse.containsMouse
-                        ? root.hoverColor
-                        : root.surface
+                RowLayout {
+                    Layout.fillWidth: true
 
                     Text {
-                        anchors.centerIn: parent
+                        text: "Available networks"
 
-                        text: "󰑐"
-                        color: root.accent
-
-                        font.family: root.iconFont
-                        font.pixelSize: 17
+                        color: root.foregroundColor
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fontSize
+                        font.weight: Font.DemiBold
                     }
 
-                    MouseArea {
-                        id: refreshMouse
+                    Item {
+                        Layout.fillWidth: true
+                    }
 
-                        anchors.fill: parent
-                        hoverEnabled: true
-                        cursorShape: Qt.PointingHandCursor
+                    Text {
+                        text: root.networks.length + " found"
 
-                        onClicked: root.refreshNetworks()
+                        color: root.mutedColor
+                        font.family: root.fontFamily
+                        font.pixelSize: root.fontSize - 2
                     }
                 }
 
-                // ================= NETWORK LIST =================
+                // NETWORK LIST
 
-                Flickable {
-                    id: networkList
+                Item {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
 
-                    x: 12
-                    y: 122
+                    ListView {
+                        id: networkList
 
-                    width: parent.width - 24
-                    height: parent.height - 160
+                        anchors.fill: parent
 
-                    clip: true
-                    visible: root.wifiEnabled
+                        clip: true
+                        spacing: 6
 
-                    contentWidth: width
-                    contentHeight: networkColumn.height
+                        model: root.networks
 
-                    boundsBehavior: Flickable.StopAtBounds
+                        ScrollBar.vertical: ScrollBar {
+                            policy: ScrollBar.AsNeeded
+                        }
 
-                    Column {
-                        id: networkColumn
+                        delegate: Rectangle {
+                            id: networkRow
 
-                        width: networkList.width
-                        spacing: 5
+                            required property var modelData
 
-                        Repeater {
-                            model: root.networks
+                            width: networkList.width
+                            height: 58
 
-                            delegate: Rectangle {
-                                id: networkItem
+                            radius: root.buttonRadius
 
-                                required property var modelData
+                            color: networkMouse.containsMouse
+                                ? root.hoverColor
+                                : root.surfaceColor
 
-                                width: networkColumn.width
-                                height: 54
-                                radius: 13
-
-                                color: modelData.active
-                                    ? "#354563"
-                                    : networkMouse.containsMouse
-                                      ? root.hoverColor
-                                      : root.surface
-
-                                Behavior on color {
-                                    ColorAnimation {
-                                        duration: 140
-                                    }
+                            Behavior on color {
+                                ColorAnimation {
+                                    duration: 120
                                 }
+                            }
+
+                            border.width: modelData.inUse ? 1 : 0
+                            border.color: root.accentColor
+
+                            RowLayout {
+                                anchors.fill: parent
+                                anchors.leftMargin: 12
+                                anchors.rightMargin: 12
+
+                                spacing: 10
 
                                 Text {
-                                    x: 12
+                                    text: root.signalIcon(modelData.signal)
 
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
+                                    color: modelData.inUse
+                                        ? root.accentColor
+                                        : root.foregroundColor
 
-                                    text: root.signalIcon(
-                                        networkItem.modelData.signal
-                                    )
-
-                                    color: root.accent
-
-                                    font.family: root.iconFont
-                                    font.pixelSize: 21
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.iconSize
                                 }
 
-                                Column {
-                                    x: 44
-
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
-
-                                    width: parent.width - 90
-                                    spacing: 2
+                                ColumnLayout {
+                                    Layout.fillWidth: true
+                                    spacing: 3
 
                                     Text {
-                                        width: parent.width
+                                        Layout.fillWidth: true
+
+                                        text: modelData.ssid
+
+                                        color: root.foregroundColor
+                                        font.family: root.fontFamily
+                                        font.pixelSize: root.fontSize
+
                                         elide: Text.ElideRight
-
-                                        text: networkItem.modelData.name
-                                        color: root.textColor
-
-                                        font.family: root.textFont
-                                        font.pixelSize: 14
-                                        font.weight: Font.Medium
                                     }
 
                                     Text {
-                                        text: networkItem.modelData.active
+                                        text: modelData.inUse
                                             ? "Connected"
-                                            : networkItem.modelData.secured
-                                              ? "Secured"
-                                              : "Open network"
+                                            : modelData.security.length > 0
+                                                ? "Secured · " + modelData.signal + "%"
+                                                : "Open · " + modelData.signal + "%"
 
-                                        color: networkItem.modelData.active
-                                            ? root.accent
-                                            : root.subText
+                                        color: modelData.inUse
+                                            ? root.accentColor
+                                            : root.mutedColor
 
-                                        font.family: root.textFont
-                                        font.pixelSize: 11
+                                        font.family: root.fontFamily
+                                        font.pixelSize: root.fontSize - 2
                                     }
                                 }
 
                                 Text {
-                                    anchors.right: parent.right
-                                    anchors.rightMargin: 12
-
-                                    anchors.verticalCenter:
-                                        parent.verticalCenter
-
-                                    text: networkItem.modelData.active
+                                    text: modelData.inUse
                                         ? "󰄬"
-                                        : networkItem.modelData.secured
-                                          ? "󰌾"
-                                          : ""
+                                        : modelData.security.length > 0
+                                            ? "󰌾"
+                                            : ""
 
-                                    color: root.accent
-
-                                    font.family: root.iconFont
-                                    font.pixelSize: 16
+                                    color: root.accentColor
+                                    font.family: "JetBrainsMono Nerd Font"
+                                    font.pixelSize: root.iconSize
                                 }
+                            }
 
-                                MouseArea {
-                                    id: networkMouse
+                            MouseArea {
+                                id: networkMouse
 
-                                    anchors.fill: parent
-                                    hoverEnabled: true
-                                    cursorShape: Qt.PointingHandCursor
+                                anchors.fill: parent
+                                hoverEnabled: true
 
-                                    onClicked: {
-                                        root.connectNetwork(
-                                            networkItem.modelData.name,
-                                            networkItem.modelData.secured
+                                cursorShape: Qt.PointingHandCursor
+
+                                onClicked: {
+                                    if (!modelData.inUse) {
+                                        root.selectNetwork(
+                                            modelData.ssid,
+                                            modelData.security
                                         )
                                     }
                                 }
                             }
                         }
                     }
-                }
 
-                // ================= EMPTY STATE =================
+                    // EMPTY STATE
 
-                Column {
-                    anchors.centerIn: parent
-                    spacing: 8
+                    ColumnLayout {
+                        anchors.centerIn: parent
 
-                    visible: !root.wifiEnabled ||
-                             root.networks.length === 0
+                        visible: root.networks.length === 0
+                            && !root.scanning
 
-                    Text {
-                        anchors.horizontalCenter:
-                            parent.horizontalCenter
+                        spacing: 8
 
-                        text: root.wifiEnabled
-                            ? "󰤭"
-                            : "󰖪"
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
 
-                        color: root.subText
+                            text: root.wifiEnabled ? "󰤭" : "󰖪"
 
-                        font.family: root.iconFont
-                        font.pixelSize: 36
+                            color: root.mutedColor
+                            font.family: "JetBrainsMono Nerd Font"
+                            font.pixelSize: 34
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+
+                            text: root.wifiEnabled
+                                ? "No networks found"
+                                : "Wi-Fi is turned off"
+
+                            color: root.mutedColor
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize
+                        }
                     }
 
-                    Text {
-                        anchors.horizontalCenter:
-                            parent.horizontalCenter
+                    // SCANNING STATE
 
-                        text: root.wifiEnabled
-                            ? "No networks found"
-                            : "Wi-Fi is disabled"
+                    ColumnLayout {
+                        anchors.centerIn: parent
 
-                        color: root.subText
+                        visible: root.scanning
+                        spacing: 8
 
-                        font.family: root.textFont
-                        font.pixelSize: 14
+                        BusyIndicator {
+                            Layout.alignment: Qt.AlignHCenter
+
+                            running: root.scanning
+                            implicitWidth: 30
+                            implicitHeight: 30
+                        }
+
+                        Text {
+                            Layout.alignment: Qt.AlignHCenter
+
+                            text: "Scanning networks..."
+
+                            color: root.mutedColor
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize
+                        }
                     }
                 }
 
-                // ================= STATUS =================
-
-                Text {
-                    anchors.bottom: parent.bottom
-                    anchors.bottomMargin: 12
-                    anchors.horizontalCenter: parent.horizontalCenter
-
-                    text: root.statusMessage
-                    color: root.accent
-
-                    font.family: root.textFont
-                    font.pixelSize: 12
-                }
-            }
-
-            // ================= PASSWORD PAGE =================
-            // Same popup, no second focus-grabbing window.
-
-            Item {
-                anchors.fill: parent
-                visible: root.passwordMode
-
-                Text {
-                    x: 18
-                    y: 16
-
-                    text: "Connect to Wi-Fi"
-                    color: root.textColor
-
-                    font.family: root.textFont
-                    font.pixelSize: 17
-                    font.bold: true
-                }
-
-                Text {
-                    x: 18
-                    y: 43
-
-                    width: parent.width - 36
-                    elide: Text.ElideRight
-
-                    text: root.selectedNetwork
-                    color: root.subText
-
-                    font.family: root.textFont
-                    font.pixelSize: 13
-                }
+                // PASSWORD PANEL
 
                 Rectangle {
-                    x: 16
-                    y: 72
+                    id: passwordPage
 
-                    width: parent.width - 32
-                    height: 42
-                    radius: 12
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 122
 
-                    color: root.surface
-                    border.width: 1
-                    border.color: passwordInput.activeFocus
-                        ? root.accent
-                        : root.borderColor
+                    visible: false
 
-                    TextInput {
-                        id: passwordInput
+                    radius: root.buttonRadius
+                    color: root.surfaceColor
 
+                    onVisibleChanged: {
+                        if (visible) {
+                            Qt.callLater(function() {
+                                if (passwordPage.visible && root.popupOpen)
+                                    passwordInput.forceActiveFocus()
+                            })
+                        } else {
+                            passwordInput.focus = false
+                        }
+                    }
+
+                    ColumnLayout {
                         anchors.fill: parent
-                        anchors.margins: 12
+                        anchors.margins: 10
 
-                        color: root.textColor
-
-                        font.family: root.textFont
-                        font.pixelSize: 14
-
-                        echoMode: TextInput.Password
-                        clip: true
+                        spacing: 7
 
                         Text {
-                            anchors.fill: parent
+                            text: "Connect to " + root.selectedSsid
 
-                            text: "Wi-Fi password"
-                            color: root.subText
-                            font: passwordInput.font
+                            color: root.foregroundColor
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize
 
-                            visible: passwordInput.text.length === 0
+                            elide: Text.ElideRight
+                            Layout.fillWidth: true
                         }
 
-                        Keys.onReturnPressed: {
-                            if (text.length > 0) {
-                                root.startConnection(
-                                    root.selectedNetwork,
-                                    text
-                                )
+                        TextField {
+                            id: passwordInput
+
+                            Layout.fillWidth: true
+                            Layout.preferredHeight: 34
+
+                            focus: passwordPage.visible
+                            activeFocusOnTab: true
+
+                            placeholderText: "Enter password"
+                            echoMode: TextInput.Password
+                            selectByMouse: true
+
+                            color: root.foregroundColor
+                            placeholderTextColor: root.mutedColor
+                            selectionColor: root.accentColor
+                            selectedTextColor: root.backgroundColor
+
+                            cursorDelegate: Rectangle {
+                                width: 2
+                                color: root.accentColor
+                            }
+
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize
+
+                            background: Rectangle {
+                                radius: 8
+                                color: root.backgroundColor
+                                border.width: passwordInput.activeFocus ? 1 : 0
+                                border.color: root.accentColor
+                            }
+
+                            onTextChanged: root.password = text
+
+                            onPressed: {
+                                forceActiveFocus()
+                            }
+
+                            onAccepted: {
+                                if (root.password.length > 0)
+                                    root.connectToNetwork(
+                                        root.selectedSsid,
+                                        root.password
+                                    )
                             }
                         }
 
-                        Keys.onEscapePressed: {
-                            passwordInput.text = ""
-                            root.passwordMode = false
-                            root.selectedNetwork = ""
-                        }
-                    }
-                }
+                        RowLayout {
+                            Layout.fillWidth: true
 
-                Row {
-                    x: 16
-                    y: 130
-                    spacing: 8
-
-                    Rectangle {
-                        width: 146
-                        height: 42
-                        radius: 12
-
-                        color: cancelMouse.containsMouse
-                            ? root.hoverColor
-                            : root.surface
-
-                        Text {
-                            anchors.centerIn: parent
-
-                            text: "Cancel"
-                            color: root.textColor
-
-                            font.family: root.textFont
-                            font.pixelSize: 14
-                        }
-
-                        MouseArea {
-                            id: cancelMouse
-
-                            anchors.fill: parent
-                            hoverEnabled: true
-                            cursorShape: Qt.PointingHandCursor
-
-                            onClicked: {
-                                passwordInput.text = ""
-                                root.passwordMode = false
-                                root.selectedNetwork = ""
+                            Item {
+                                Layout.fillWidth: true
                             }
-                        }
-                    }
 
-                    Rectangle {
-                        width: 154
-                        height: 42
-                        radius: 12
+                            Button {
+                                text: "Cancel"
 
-                        color: root.accent
+                                onClicked: {
+                                    passwordPage.visible = false
+                                    root.password = ""
+                                    passwordInput.text = ""
+                                }
+                            }
 
-                        Text {
-                            anchors.centerIn: parent
+                            Button {
+                                text: root.connecting
+                                    ? "Connecting..."
+                                    : "Connect"
 
-                            text: "Connect"
-                            color: "#202735"
+                                enabled: !root.connecting
+                                    && root.password.length > 0
 
-                            font.family: root.textFont
-                            font.pixelSize: 14
-                            font.bold: true
-                        }
-
-                        MouseArea {
-                            anchors.fill: parent
-                            cursorShape: Qt.PointingHandCursor
-
-                            onClicked: {
-                                if (passwordInput.text.length > 0) {
-                                    root.startConnection(
-                                        root.selectedNetwork,
-                                        passwordInput.text
+                                onClicked: {
+                                    root.connectToNetwork(
+                                        root.selectedSsid,
+                                        root.password
                                     )
                                 }
                             }
                         }
                     }
                 }
+
+                // FOOTER
+
+                Rectangle {
+                    Layout.fillWidth: true
+                    Layout.preferredHeight: 32
+
+                    radius: 9
+                    color: root.surfaceColor
+
+                    RowLayout {
+                        anchors.fill: parent
+                        anchors.leftMargin: 10
+                        anchors.rightMargin: 10
+                        spacing: 8
+
+                        Rectangle {
+                            Layout.preferredWidth: 7
+                            Layout.preferredHeight: 7
+
+                            radius: 4
+
+                            color: root.connecting
+                                ? "#e5b567"
+                                : root.wifiEnabled
+                                    ? "#8db8a0"
+                                    : root.mutedColor
+                        }
+
+                        Text {
+                            Layout.fillWidth: true
+
+                            text: root.statusMessage
+
+                            color: root.mutedColor
+                            font.family: root.fontFamily
+                            font.pixelSize: root.fontSize - 2
+
+                            elide: Text.ElideRight
+                        }
+                    }
+                }
             }
         }
+    }
+
+    // =====================================================
+    // INITIALIZATION
+    // =====================================================
+
+    Component.onCompleted: {
+        applyConfig()
+        refreshStatus()
+        refreshConnection()
     }
 }

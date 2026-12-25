@@ -1,633 +1,310 @@
 import QtQuick
-import QtQuick.Controls
-import QtQuick.Layouts
-import QtQuick.Effects
+import Quickshell
+import Quickshell.Widgets
 
 Rectangle {
-    id: root
+    id: screen
 
-    // ================= AUTHENTICATION =================
-
-    property string statusMessage: "Sign in to continue"
+    property string statusMessage: ""
     property bool authError: false
     property bool authenticating: false
-    property string username: "raiyan"
-
+    property bool blocked: false
+    property int failures: 0
     signal authenticate(string password)
 
-    // ================= PIXEL THEME =================
+    readonly property string mono: "JetBrainsMono Nerd Font"
+    readonly property color ink: "#e8eafa"
+    readonly property color dim: "#9da2bd"
+    readonly property color edge: "#40b4baeb"
+    readonly property color accent: "#b9c0f5"
+    readonly property string user: Quickshell.env("USER") || "user"
+    readonly property string assets: "file://" + Quickshell.shellDir + "/assets/"
+    property bool reveal: false
+    property string armed: ""
 
-    readonly property color accent: "#c4b5fd"
-    readonly property color accentHover: "#e0d4ff"
-    readonly property color accentDark: "#7864ac"
+    color: "#0f1020"
 
-    readonly property color textColor: "#f1eaff"
-    readonly property color muted: "#aaa4c0"
+    function submit() {
+        if (authenticating || blocked || input.text.length === 0)
+            return
+        const password = input.text
+        input.clear()
+        reveal = false
+        authenticate(password)
+    }
 
-    readonly property color panelColor: "#e6171829"
-    readonly property color inputColor: "#ed191b2d"
+    // Power actions need two clicks
+    function power(name, command) {
+        if (armed === name) {
+            armed = ""
+            Quickshell.execDetached(command)
+        } else {
+            armed = name
+            disarm.restart()
+        }
+        input.forceActiveFocus()
+    }
 
-    readonly property color borderColor: "#655d83"
-    readonly property color shadowColor: "#10101e"
+    onFailuresChanged: shake.restart()
 
-    readonly property color errorColor: "#ff849b"
-
-    readonly property string mainFont: "Inter"
-    readonly property string monoFont: "JetBrainsMono Nerd Font"
-
-    color: "#101520"
-
-    // ================= WALLPAPER =================
+    Timer { id: disarm; interval: 3000; onTriggered: screen.armed = "" }
+    SystemClock { id: clock; precision: SystemClock.Minutes }
 
     Image {
         anchors.fill: parent
-        source: Qt.resolvedUrl("assets/wallpaper.png")
+        source: screen.assets + "wallpaper.png"
         fillMode: Image.PreserveAspectCrop
-        asynchronous: true
-        cache: true
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: "#450b0b18"
-    }
+    MouseArea { anchors.fill: parent; onClicked: input.forceActiveFocus() }
 
-    // ================= PIXEL CLOCK =================
-
-    PixelClock {
-        id: loginClock
-
-        anchors.horizontalCenter: parent.horizontalCenter
-        anchors.top: parent.top
-        anchors.topMargin: 65
-
-        pixelSize: 16
-        lineWidth: 120
-
-        pixelColor: "#e0d1ff"
-        shadowColor: "#49366b"
-        lineColor: "#b49ade"
-
-        showSeconds: false
-    }
-
-    // ================= DATE =================
-
-    Text {
-        id: loginDate
-
-        anchors.top: loginClock.bottom
-        anchors.topMargin: 20
-        anchors.horizontalCenter: loginClock.horizontalCenter
-
-        text: Qt.formatDate(
-            loginClock.currentTime,
-            "dddd, MMMM dd"
-        ).toUpperCase()
-
-        color: root.accent
-
-        font.family: root.monoFont
-        font.pixelSize: 17
-        font.letterSpacing: 3
-        font.weight: Font.Bold
-
-        style: Text.Outline
-        styleColor: "#700e0a1c"
-    }
-
-    // ================= LOGIN CONTENT =================
-
-    ColumnLayout {
-        id: loginContent
-
+    Item {
+        width: 1672
+        height: 941
         anchors.centerIn: parent
-        anchors.verticalCenterOffset: 85
+        scale: Math.min(screen.width / width, screen.height / height)
 
-        width: Math.max(0, Math.min(350, root.width - 48))
+        NumberAnimation on opacity { from: 0; to: 1; duration: 700; easing.type: Easing.OutCubic }
 
-        spacing: 14
+        Label { x: 1454; y: 42; text: "▲▲  |  Raix OS"; font.pixelSize: 20; color: screen.dim }
 
-        // ================= PIXEL AVATAR =================
+        // ===== CLOCK =====
+        PixelClock {
+            y: 148
+            anchors.horizontalCenter: parent.horizontalCenter
+            time: Qt.formatDateTime(clock.date, "HH:mm")
+            tint: screen.ink
+        }
 
-        Item {
-            id: avatar
+        Row {
+            y: 244
+            anchors.horizontalCenter: parent.horizontalCenter
+            spacing: 22
+            Line { anchors.verticalCenter: parent.verticalCenter }
+            Label { text: Qt.formatDateTime(clock.date, "ddd, MMM d, yyyy"); font.pixelSize: 21 }
+            Line { anchors.verticalCenter: parent.verticalCenter }
+        }
 
-            Layout.alignment: Qt.AlignHCenter
-            Layout.preferredWidth: 132
-            Layout.preferredHeight: 132
+        // ===== CARD =====
+        Rectangle {
+            x: 611
+            y: 356
+            width: 450
+            height: 390
+            radius: 28
+            border.color: screen.edge
+            gradient: Gradient {
+                GradientStop { position: 0; color: "#b31c1e36" }
+                GradientStop { position: 1; color: "#b30f1020" }
+            }
 
-            // Pixel shadow
-
-            Rectangle {
-                x: 5
-                y: 7
+            Label {
+                y: 80
                 width: parent.width
-                height: parent.height
-                color: root.shadowColor
+                horizontalAlignment: Text.AlignHCenter
+                text: "Raix OS"
+                font.pixelSize: 30
             }
 
-            // Outer pixel frame
-
-            Rectangle {
-                anchors.fill: parent
-                color: root.accentDark
+            Row {
+                y: 126
+                anchors.horizontalCenter: parent.horizontalCenter
+                spacing: 16
+                Line { anchors.verticalCenter: parent.verticalCenter }
+                Label { text: "Welcome back"; font.pixelSize: 15; color: screen.dim }
+                Line { anchors.verticalCenter: parent.verticalCenter }
             }
 
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 3
-                color: "#222035"
+            Field {
+                x: 30
+                y: 172
+                Label { x: 19; anchors.verticalCenter: parent.verticalCenter; text: "\uf007"; font.pixelSize: 20; color: screen.dim }
+                Label { x: 60; anchors.verticalCenter: parent.verticalCenter; text: screen.user }
             }
 
-            // Avatar image
+            Field {
+                id: passwordField
+                x: 30
+                y: 238
+                border.color: screen.authError ? "#ef8792" : input.activeFocus ? screen.accent : screen.edge
 
-            Image {
-                id: avatarImage
+                Label { x: 19; anchors.verticalCenter: parent.verticalCenter; text: "\uf023"; font.pixelSize: 20; color: screen.dim }
 
-                anchors.fill: parent
-                anchors.margins: 9
+                TextInput {
+                    id: input
+                    x: 60
+                    width: 274
+                    height: parent.height
+                    verticalAlignment: TextInput.AlignVCenter
+                    color: screen.ink
+                    font.family: screen.mono
+                    font.pixelSize: 18
+                    clip: true
+                    focus: true
+                    echoMode: screen.reveal ? TextInput.Normal : TextInput.Password
+                    passwordMaskDelay: 0
+                    inputMethodHints: Qt.ImhSensitiveData | Qt.ImhNoPredictiveText
+                    readOnly: screen.authenticating || screen.blocked
+                    onAccepted: screen.submit()
+                    Keys.onEscapePressed: { clear(); screen.reveal = false }
+                    Component.onCompleted: forceActiveFocus()
 
-                source: Qt.resolvedUrl("assets/avater.png")
-                fillMode: Image.PreserveAspectCrop
-
-                smooth: false
-                asynchronous: true
-                clip: true
-            }
-
-            // Pixel corner decorations
-
-            Repeater {
-                model: 4
-
-                delegate: Item {
-                    required property int index
-
-                    width: 17
-                    height: 17
-
-                    x: index % 2 === 0
-                       ? 0 : avatar.width - width
-
-                    y: index < 2
-                       ? 0 : avatar.height - height
-
-                    Rectangle {
-                        width: 17
-                        height: 4
-
-                        x: index === 1 || index === 3 ? 0 : 0
-                        y: index >= 2 ? 13 : 0
-
-                        color: root.accent
-                    }
-
-                    Rectangle {
-                        width: 4
-                        height: 17
-
-                        x: index % 2 === 0 ? 0 : 13
-                        y: 0
-
-                        color: root.accent
-                    }
-                }
-            }
-        }
-
-        // ================= USERNAME =================
-
-        Text {
-            Layout.fillWidth: true
-
-            text: root.username.toUpperCase()
-
-            color: root.textColor
-
-            font.family: root.monoFont
-            font.pixelSize: 30
-            font.weight: Font.Bold
-            font.letterSpacing: 4
-
-            horizontalAlignment: Text.AlignHCenter
-
-            style: Text.Outline
-            styleColor: "#800e0a1c"
-        }
-
-        // ================= STATUS =================
-
-        RowLayout {
-            Layout.alignment: Qt.AlignHCenter
-            spacing: 8
-
-            Rectangle {
-                Layout.preferredWidth: 6
-                Layout.preferredHeight: 6
-
-                color: root.authError
-                       ? root.errorColor
-                       : root.accent
-            }
-
-            Text {
-                text: root.statusMessage
-
-                color: root.authError
-                       ? root.errorColor
-                       : root.muted
-
-                font.family: root.monoFont
-                font.pixelSize: 13
-                font.weight: Font.Medium
-            }
-
-            Rectangle {
-                Layout.preferredWidth: 6
-                Layout.preferredHeight: 6
-
-                color: root.authError
-                       ? root.errorColor
-                       : root.accent
-            }
-        }
-
-        Item {
-            Layout.preferredHeight: 8
-        }
-
-        // ================= PASSWORD FIELD =================
-
-        Item {
-            id: passwordContainer
-
-            Layout.fillWidth: true
-            Layout.preferredHeight: 60
-
-            // Pixel shadow
-
-            Rectangle {
-                x: 4
-                y: 5
-                width: parent.width
-                height: parent.height
-
-                color: root.shadowColor
-            }
-
-            // Pixel border
-
-            Rectangle {
-                anchors.fill: parent
-
-                color: root.authError
-                       ? root.errorColor
-                       : passwordField.activeFocus
-                         ? root.accent
-                         : root.borderColor
-
-                Behavior on color {
-                    ColorAnimation {
-                        duration: 150
-                    }
-                }
-            }
-
-            Rectangle {
-                anchors.fill: parent
-                anchors.margins: 3
-
-                color: root.inputColor
-            }
-
-            RowLayout {
-                anchors.fill: parent
-
-                anchors.leftMargin: 16
-                anchors.rightMargin: 12
-
-                spacing: 12
-
-                // ================= PIXEL LOCK =================
-
-                Item {
-                    Layout.preferredWidth: 22
-                    Layout.preferredHeight: 24
-
-                    Rectangle {
-                        x: 5
-                        y: 1
-                        width: 12
-                        height: 12
-
-                        color: root.accent
-                    }
-
-                    Rectangle {
-                        x: 8
-                        y: 4
-                        width: 6
-                        height: 9
-
-                        color: "#242237"
-                    }
-
-                    Rectangle {
-                        x: 1
-                        y: 10
-                        width: 20
-                        height: 13
-
-                        color: root.accent
-                    }
-
-                    Rectangle {
-                        x: 9
-                        y: 14
-                        width: 4
-                        height: 6
-
-                        color: "#242237"
+                    Label {
+                        anchors.verticalCenter: parent.verticalCenter
+                        visible: input.text.length === 0
+                        text: "Password"
+                        color: screen.dim
                     }
                 }
 
-                // ================= PASSWORD INPUT =================
-
-                TextField {
-                    id: passwordField
-
-                    Layout.fillWidth: true
-                    Layout.fillHeight: true
-
-                    placeholderText: "Password"
-                    placeholderTextColor: root.muted
-
-                    color: root.textColor
-
-                    font.family: root.monoFont
-                    font.pixelSize: 16
-
-                    echoMode: showPassword.checked
-                              ? TextInput.Normal
-                              : TextInput.Password
-
-                    passwordCharacter: "●"
-
-                    background: Item {}
-
-                    enabled: !root.authenticating
-                    selectByMouse: true
-
-                    onAccepted: root.submitPassword()
-                }
-
-                // ================= PIXEL EYE =================
-
-                ToolButton {
-                    id: showPassword
-
-                    Layout.preferredWidth: 40
-                    Layout.preferredHeight: 38
-
-                    checkable: true
-                    checked: false
-
-                    enabled: !root.authenticating
-                    focusPolicy: Qt.NoFocus
-
-                    Accessible.name: checked
-                                     ? "Hide password"
-                                     : "Show password"
-
-                    background: Rectangle {
-                        color: showPassword.hovered
-                               ? "#443a60"
-                               : "transparent"
-                    }
-
-                    contentItem: Item {
-                        id: eye
-
-                        // Pixel eye sprite
-
-                        property var pixels: [
-                            "0011111100",
-                            "0100000010",
-                            "1000110001",
-                            "1000110001",
-                            "0100000010",
-                            "0011111100"
-                        ]
-
-                        Item {
-                            anchors.centerIn: parent
-
-                            width: 20
-                            height: 12
-
-                            Repeater {
-                                model: 60
-
-                                delegate: Rectangle {
-                                    required property int index
-
-                                    property int px: index % 10
-                                    property int py: Math.floor(index / 10)
-
-                                    x: px * 2
-                                    y: py * 2
-
-                                    width: 2
-                                    height: 2
-
-                                    color: root.accent
-
-                                    visible: eye.pixels[py][px] === "1"
-                                }
-                            }
-
-                            Repeater {
-                                model: showPassword.checked ? 0 : 8
-
-                                delegate: Rectangle {
-                                    required property int index
-
-                                    x: index * 2 + 2
-                                    y: index * 2 - 1
-
-                                    width: 3
-                                    height: 3
-
-                                    color: root.accentHover
-                                }
-                            }
-                        }
-                    }
-
-                    onClicked: passwordField.forceActiveFocus()
-                }
-            }
-        }
-
-        // ================= PIXEL LOGIN BUTTON =================
-
-        Item {
-            id: buttonContainer
-
-            Layout.fillWidth: true
-            Layout.preferredHeight: 58
-
-            Button {
-                id: loginButton
-
-                anchors.fill: parent
-
-                enabled: !root.authenticating
-
-                text: root.authenticating
-                      ? "SIGNING IN..."
-                      : "SIGN IN  >"
-
-                background: Item {
-
-                    // 3D pixel shadow
-
-                    Rectangle {
-                        x: 4
-                        y: 5
-                        width: parent.width
-                        height: parent.height
-
-                        color: "#514276"
-                    }
-
-                    // Main button
-
-                    Rectangle {
+                Label {
+                    x: 344
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: screen.reveal ? "󰈈" : "󰈉"
+                    font.pixelSize: 24
+                    MouseArea {
                         anchors.fill: parent
-
-                        color: loginButton.down
-                               ? root.accentDark
-                               : loginButton.hovered
-                                 ? root.accentHover
-                                 : root.accent
-
-                        Behavior on color {
-                            ColorAnimation {
-                                duration: 120
-                            }
-                        }
-                    }
-
-                    // Top highlight
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.top: parent.top
-
-                        anchors.margins: 3
-
-                        height: 3
-                        color: "#eee6ff"
-                        opacity: 0.8
-                    }
-
-                    // Bottom pixel edge
-
-                    Rectangle {
-                        anchors.left: parent.left
-                        anchors.right: parent.right
-                        anchors.bottom: parent.bottom
-
-                        height: 4
-                        color: root.accentDark
+                        anchors.margins: -10
+                        cursorShape: Qt.PointingHandCursor
+                        onClicked: screen.reveal = !screen.reveal
                     }
                 }
 
-                contentItem: Text {
-                    text: loginButton.text
-
-                    color: "#272039"
-
-                    font.family: root.monoFont
-                    font.pixelSize: 19
-                    font.weight: Font.Bold
-                    font.letterSpacing: 3
-
-                    horizontalAlignment: Text.AlignHCenter
-                    verticalAlignment: Text.AlignVCenter
+                SequentialAnimation {
+                    id: shake
+                    NumberAnimation { target: passwordField; property: "x"; to: 18; duration: 50 }
+                    NumberAnimation { target: passwordField; property: "x"; to: 42; duration: 70 }
+                    NumberAnimation { target: passwordField; property: "x"; to: 30; duration: 60 }
                 }
+            }
 
-                onClicked: root.submitPassword()
+            Rectangle {
+                x: 30
+                y: 312
+                width: 390
+                height: 52
+                radius: 16
+                color: loginMouse.containsMouse ? "#c9cffa" : screen.accent
+                scale: loginMouse.pressed ? 0.98 : 1
+                Behavior on color { ColorAnimation { duration: 180 } }
+                Behavior on scale { NumberAnimation { duration: 100 } }
+
+                Label {
+                    anchors.centerIn: parent
+                    text: screen.authenticating ? "Checking..." : "Unlock  →"
+                    color: "#15172a"
+                    font.bold: true
+                }
+                MouseArea {
+                    id: loginMouse
+                    anchors.fill: parent
+                    hoverEnabled: true
+                    cursorShape: Qt.PointingHandCursor
+                    onClicked: screen.submit()
+                }
             }
         }
+
+        // ===== ROUND AVATAR =====
+        Rectangle {
+            x: 766
+            y: 292
+            width: 140
+            height: 140
+            radius: width / 2
+            color: "#1b1d35"
+            border.width: 2
+            border.color: screen.accent
+
+            ClippingRectangle {
+                anchors.centerIn: parent
+                width: 128
+                height: 128
+                radius: width / 2
+                color: "#252844"
+
+                Image {
+                    anchors.fill: parent
+                    source: screen.assets + "avatar.png"
+                    sourceSize.width: 256
+                    sourceSize.height: 256
+                    fillMode: Image.PreserveAspectCrop
+                    mipmap: true
+                }
+            }
+        }
+
+        Label {
+            y: 764
+            width: parent.width
+            horizontalAlignment: Text.AlignHCenter
+            text: screen.statusMessage
+            color: screen.authError ? "#ffb0ba" : screen.dim
+            font.pixelSize: 15
+        }
+
+        Label { x: 40; y: 880; text: "───   Dream • Code • Play"; font.pixelSize: 16; color: screen.dim }
+
+        // ===== POWER =====
+        Row {
+            x: 1346
+            y: 828
+            spacing: 14
+
+            PowerButton { name: "Restart"; icon: "󰜉"; command: ["systemctl", "reboot"] }
+            PowerButton { name: "Shutdown"; icon: "󰐥"; command: ["systemctl", "poweroff"] }
+            PowerButton { name: "Sleep"; icon: "󰤄"; command: ["systemctl", "suspend"] }
+        }
     }
 
-    // ================= PIXEL FOOTER =================
+    component Label: Text {
+        color: screen.ink
+        font.family: screen.mono
+        font.pixelSize: 18
+    }
 
-    RowLayout {
-        anchors.bottom: parent.bottom
-        anchors.bottomMargin: 25
-        anchors.horizontalCenter: parent.horizontalCenter
+    component Line: Rectangle {
+        width: 60
+        height: 1
+        color: "#80b4baeb"
+    }
 
-        spacing: 10
+    component Field: Rectangle {
+        width: 390
+        height: 52
+        radius: 16
+        color: "#800d0e1d"
+        border.color: screen.edge
+        Behavior on border.color { ColorAnimation { duration: 180 } }
+    }
 
-        Rectangle {
-            Layout.preferredWidth: 8
-            Layout.preferredHeight: 8
-            color: root.accent
-        }
+    component PowerButton: Rectangle {
+        id: button
+        property string name
+        property string icon
+        property var command
 
-        Rectangle {
-            Layout.preferredWidth: 35
-            Layout.preferredHeight: 2
-            color: root.accentDark
-        }
+        width: 88
+        height: 76
+        radius: 22
+        color: powerMouse.containsMouse ? "#d92b2e4c" : "#99141528"
+        border.color: screen.armed === name ? "#ef8792" : screen.edge
+        Behavior on color { ColorAnimation { duration: 180 } }
 
-        Text {
-            text: "RAIX // SYSTEM"
-
-            color: root.accent
-
-            font.family: root.monoFont
+        Label { y: 11; anchors.horizontalCenter: parent.horizontalCenter; text: button.icon; font.pixelSize: 27 }
+        Label {
+            y: 51
+            anchors.horizontalCenter: parent.horizontalCenter
+            text: screen.armed === button.name ? "Confirm?" : button.name
             font.pixelSize: 12
-            font.weight: Font.Bold
-            font.letterSpacing: 2
         }
 
-        Rectangle {
-            Layout.preferredWidth: 35
-            Layout.preferredHeight: 2
-            color: root.accentDark
+        MouseArea {
+            id: powerMouse
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: screen.power(button.name, button.command)
         }
-
-        Rectangle {
-            Layout.preferredWidth: 8
-            Layout.preferredHeight: 8
-            color: root.accent
-        }
-    }
-
-    // ================= AUTH FUNCTION =================
-
-    function submitPassword() {
-        if (root.authenticating)
-            return
-
-        if (passwordField.text.length === 0)
-            return
-
-        const password = passwordField.text
-
-        passwordField.clear()
-        showPassword.checked = false
-
-        root.authenticate(password)
-    }
-
-    Component.onCompleted: {
-        passwordField.forceActiveFocus()
     }
 }

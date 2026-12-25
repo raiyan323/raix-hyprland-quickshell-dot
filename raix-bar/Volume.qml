@@ -1,3 +1,4 @@
+
 import QtQuick
 import Quickshell
 import Quickshell.Io
@@ -12,21 +13,127 @@ Item {
     property int volume: 0
     property bool muted: false
 
-    // Popup visibility controls button selection
     readonly property bool opened: popup.visible
 
     readonly property string iconFont: "JetBrainsMono Nerd Font"
-    readonly property string textFont: "Inter"
+    readonly property string textFont:
+        settings.popupFontFamily || "Inter"
+
+    // ================= SETTINGS =================
+
+    property string configPath:
+        Quickshell.env("HOME") +
+        "/.config/quickshell/raix-settings/system.json"
+
+    property var defaults: ({
+        popupBackground: "#171b22",
+        popupOpacity: 0.92,
+        popupSurface: "#222a34",
+        popupHover: "#303b49",
+        popupBorderColor: "#454d59",
+        popupForeground: "#e4e8ef",
+        popupMuted: "#aab2be",
+        popupAccent: "#aabccc",
+        popupRadius: 22,
+        popupBorderWidth: 1,
+        popupWidth: 360,
+        popupButtonRadius: 14,
+        popupButtonHeight: 62,
+        popupFontFamily: "Inter",
+        popupFontSize: 13,
+        popupIconSize: 22
+    })
+
+    property var settings: defaults
+
+    function loadSettings() {
+        try {
+            var parsed = JSON.parse(settingsFile.text())
+            settings = Object.assign({}, defaults, parsed)
+        } catch (error) {
+            settings = defaults
+        }
+    }
+
+    FileView {
+        id: settingsFile
+
+        path: root.configPath
+        watchChanges: true
+
+        onLoaded: root.loadSettings()
+        onFileChanged: reload()
+    }
 
     // ================= THEME =================
 
-    readonly property color background: "#ed141923"
-    readonly property color surface: "#202735"
-    readonly property color hoverColor: "#303b4c"
-    readonly property color accent: "#a9bce8"
-    readonly property color textColor: "#e5eaf5"
-    readonly property color subText: "#a0acc2"
+    readonly property color backgroundColor: {
+        var c = Qt.color(
+            settings.popupBackground || defaults.popupBackground
+        )
+
+        var opacity = Math.max(
+            0,
+            Math.min(
+                1,
+                Number(settings.popupOpacity ?? defaults.popupOpacity)
+            )
+        )
+
+        return Qt.rgba(
+            c.r,
+            c.g,
+            c.b,
+            c.a * opacity
+        )
+    }
+
+    readonly property color surface:
+        settings.popupSurface || defaults.popupSurface
+
+    readonly property color hoverColor:
+        settings.popupHover || defaults.popupHover
+
+    readonly property color borderColor:
+        settings.popupBorderColor || defaults.popupBorderColor
+
+    readonly property color accent:
+        settings.popupAccent || defaults.popupAccent
+
+    readonly property color textColor:
+        settings.popupForeground || defaults.popupForeground
+
+    readonly property color subText:
+        settings.popupMuted || defaults.popupMuted
+
     readonly property color trackColor: "#343e50"
+
+    readonly property int popupRadius:
+        Math.max(0, Number(settings.popupRadius ?? defaults.popupRadius))
+
+    readonly property int popupFontSize:
+        Math.max(8, Number(settings.popupFontSize ?? defaults.popupFontSize))
+
+    readonly property int popupIconSize:
+        Math.max(12, Number(settings.popupIconSize ?? defaults.popupIconSize))
+
+    readonly property int popupBorderWidth:
+        Math.max(0, Number(settings.popupBorderWidth ?? defaults.popupBorderWidth))
+
+    readonly property int popupWidth:
+        Math.max(
+            280,
+            Math.min(
+                600,
+                Number(settings.popupWidth ?? 310)
+            )
+        )
+
+    readonly property int buttonRadius:
+        Math.max(0, Number(settings.popupButtonRadius ?? defaults.popupButtonRadius))
+
+    readonly property int buttonHeight:
+        Math.max(30, Number(settings.popupButtonHeight ?? defaults.popupButtonHeight))
 
     readonly property string volumeIcon:
         muted ? "󰖁" :
@@ -47,8 +154,7 @@ Item {
     function setVolume(value) {
         volume = Math.max(
             0,
-            Math.min(100, Math.round(value)
-            )
+            Math.min(100, Math.round(value))
         )
 
         Quickshell.execDetached([
@@ -57,6 +163,8 @@ Item {
             "@DEFAULT_AUDIO_SINK@",
             volume + "%"
         ])
+
+        refreshTimer.restart()
     }
 
     function toggleMute() {
@@ -67,7 +175,12 @@ Item {
             "toggle"
         ])
 
-        muted = !muted
+        refreshTimer.restart()
+    }
+
+    function refreshVolume() {
+        if (!volumeProcess.running)
+            volumeProcess.running = true
     }
 
     // ================= VOLUME SERVICE =================
@@ -85,15 +198,12 @@ Item {
 
         stdout: StdioCollector {
             onStreamFinished: {
-                const match = text.match(
-                    /Volume:\s*([\d.]+)/
-                )
+                const match = text.match(/Volume:\s*([\d.]+)/)
 
-                if (match) {
+                if (match)
                     root.volume = Math.round(
                         Number(match[1]) * 100
                     )
-                }
 
                 root.muted = text.includes("MUTED")
             }
@@ -101,14 +211,20 @@ Item {
     }
 
     Timer {
+        id: refreshTimer
+
+        interval: 300
+        repeat: false
+
+        onTriggered: root.refreshVolume()
+    }
+
+    Timer {
         interval: 1500
         running: true
         repeat: true
 
-        onTriggered: {
-            if (!volumeProcess.running)
-                volumeProcess.running = true
-        }
+        onTriggered: root.refreshVolume()
     }
 
     // ================= TOP BAR BUTTON =================
@@ -117,12 +233,11 @@ Item {
         anchors.fill: parent
         radius: 10
 
-        // Selected only while popup is visible
         color: root.opened
             ? root.hoverColor
             : barMouse.containsMouse
-              ? Qt.rgba(1, 1, 1, 0.06)
-              : "transparent"
+                ? Qt.rgba(1, 1, 1, 0.06)
+                : "transparent"
 
         Behavior on color {
             ColorAnimation {
@@ -151,15 +266,13 @@ Item {
 
             cursorShape: Qt.PointingHandCursor
 
-            acceptedButtons:
-                Qt.LeftButton | Qt.RightButton
+            acceptedButtons: Qt.LeftButton | Qt.RightButton
 
             onClicked: mouse => {
-                if (mouse.button === Qt.RightButton) {
+                if (mouse.button === Qt.RightButton)
                     root.toggleMute()
-                } else {
+                else
                     root.togglePopup()
-                }
             }
 
             onWheel: wheel => {
@@ -182,21 +295,29 @@ Item {
         anchor.edges: Edges.Bottom | Edges.Right
         anchor.gravity: Edges.Bottom | Edges.Left
 
+        // Native outside-click dismissal
         grabFocus: true
 
-        implicitWidth: 310
+        implicitWidth: root.popupWidth
         implicitHeight: 180
 
         color: "transparent"
 
+        onVisibleChanged: {
+            if (visible)
+                root.refreshVolume()
+        }
+
         Rectangle {
             anchors.fill: parent
 
-            radius: 22
-            color: root.background
+            radius: root.popupRadius
+            color: root.backgroundColor
 
-            border.width: 1
-            border.color: "#354052"
+            border.width: root.popupBorderWidth
+            border.color: root.borderColor
+
+            antialiasing: true
 
             // ================= HEADER =================
 
@@ -206,9 +327,9 @@ Item {
 
                 width: 42
                 height: 42
-                radius: 13
+                radius: root.buttonRadius
 
-                color: "#293448"
+                color: root.surface
 
                 Text {
                     anchors.centerIn: parent
@@ -217,13 +338,14 @@ Item {
                     color: root.accent
 
                     font.family: root.iconFont
-                    font.pixelSize: 23
+                    font.pixelSize: root.popupIconSize + 1
                 }
             }
 
             Column {
                 x: 70
                 y: 18
+
                 spacing: 3
 
                 Text {
@@ -231,7 +353,7 @@ Item {
                     color: root.textColor
 
                     font.family: root.textFont
-                    font.pixelSize: 16
+                    font.pixelSize: root.popupFontSize + 3
                     font.bold: true
                 }
 
@@ -243,7 +365,7 @@ Item {
                     color: root.subText
 
                     font.family: root.textFont
-                    font.pixelSize: 12
+                    font.pixelSize: root.popupFontSize - 1
                 }
             }
 
@@ -268,7 +390,7 @@ Item {
                     color: root.accent
 
                     font.family: root.textFont
-                    font.pixelSize: 14
+                    font.pixelSize: root.popupFontSize + 1
                     font.bold: true
                 }
             }
@@ -283,15 +405,15 @@ Item {
 
                 width: parent.width - 40
                 height: 12
-                radius: 6
 
+                radius: 6
                 color: root.trackColor
 
                 Rectangle {
                     id: fill
 
-                    width: parent.width *
-                           Math.min(root.volume, 100) / 100
+                    width: slider.width *
+                        Math.min(root.volume, 100) / 100
 
                     height: parent.height
                     radius: 6
@@ -301,11 +423,11 @@ Item {
                         : root.accent
                 }
 
-                // ================= SLIDER KNOB =================
-
+                // Slider knob
                 Rectangle {
                     width: 20
                     height: 20
+
                     radius: 10
 
                     x: Math.max(
@@ -316,8 +438,7 @@ Item {
                         )
                     )
 
-                    anchors.verticalCenter:
-                        parent.verticalCenter
+                    anchors.verticalCenter: parent.verticalCenter
 
                     color: "#e4ebff"
 
@@ -326,25 +447,25 @@ Item {
                 }
 
                 MouseArea {
-                    anchors.fill: parent
-                    anchors.margins: -8
+                    x: -8
+                    y: -8
+
+                    width: parent.width + 16
+                    height: parent.height + 16
 
                     cursorShape: Qt.PointingHandCursor
 
-                    onPressed: mouse => {
+                    function updateVolume(mouseX) {
                         root.setVolume(
-                            (mouse.x - 8) /
-                            slider.width * 100
+                            ((mouseX - 8) / slider.width) * 100
                         )
                     }
 
+                    onPressed: mouse => updateVolume(mouse.x)
+
                     onPositionChanged: mouse => {
-                        if (pressed) {
-                            root.setVolume(
-                                (mouse.x - 8) /
-                                slider.width * 100
-                            )
-                        }
+                        if (pressed)
+                            updateVolume(mouse.x)
                     }
 
                     onWheel: wheel => {
@@ -359,19 +480,22 @@ Item {
             // ================= MUTE BUTTON =================
 
             Rectangle {
+                id: muteButton
+
                 x: 16
                 y: 115
 
                 width: parent.width - 32
-                height: 48
-                radius: 14
+                height: root.buttonHeight
+
+                radius: root.buttonRadius
 
                 color: muteMouse.containsMouse
                     ? root.hoverColor
                     : root.surface
 
-                border.width: 1
-                border.color: "#354052"
+                border.width: root.popupBorderWidth
+                border.color: root.borderColor
 
                 Behavior on color {
                     ColorAnimation {
@@ -381,25 +505,22 @@ Item {
 
                 Row {
                     anchors.centerIn: parent
+
                     spacing: 10
 
                     Text {
-                        anchors.verticalCenter:
-                            parent.verticalCenter
+                        anchors.verticalCenter: parent.verticalCenter
 
-                        text: root.muted
-                            ? "󰖁"
-                            : "󰕾"
+                        text: root.muted ? "󰖁" : "󰕾"
 
                         color: root.accent
 
                         font.family: root.iconFont
-                        font.pixelSize: 19
+                        font.pixelSize: root.popupIconSize
                     }
 
                     Text {
-                        anchors.verticalCenter:
-                            parent.verticalCenter
+                        anchors.verticalCenter: parent.verticalCenter
 
                         text: root.muted
                             ? "Unmute audio"
@@ -408,7 +529,7 @@ Item {
                         color: root.textColor
 
                         font.family: root.textFont
-                        font.pixelSize: 14
+                        font.pixelSize: root.popupFontSize + 1
                         font.weight: Font.Medium
                     }
                 }

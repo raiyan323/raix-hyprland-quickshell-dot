@@ -1,5 +1,7 @@
+
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Wayland
 
 Item {
@@ -13,14 +15,121 @@ Item {
 
     readonly property string iconFont: "JetBrainsMono Nerd Font"
 
-    readonly property color background: "#f21a1d28"
-    readonly property color surface: "#292e3d"
-    readonly property color hoverColor: "#394156"
-    readonly property color borderColor: "#41485b"
-    readonly property color foreground: "#f1f2f8"
-    readonly property color muted: "#a6aec2"
-    readonly property color accent: "#a9b8db"
+    // ================= SETTINGS =================
+
+    property string configPath:
+        Quickshell.env("HOME") +
+        "/.config/quickshell/raix-settings/system.json"
+
+    property var defaults: ({
+        popupBackground: "#171b22",
+        popupOpacity: 0.92,
+        popupSurface: "#222a34",
+        popupHover: "#303b49",
+        popupBorderColor: "#454d59",
+        popupForeground: "#e4e8ef",
+        popupMuted: "#aab2be",
+        popupAccent: "#aabccc",
+        popupRadius: 22,
+        popupBorderWidth: 1,
+        popupWidth: 360,
+        popupButtonRadius: 14,
+        popupButtonHeight: 62,
+        popupFontFamily: "Inter",
+        popupFontSize: 13,
+        popupIconSize: 22
+    })
+
+    property var settings: defaults
+
+    function loadSettings() {
+        try {
+            var parsed = JSON.parse(settingsFile.text())
+            settings = Object.assign({}, defaults, parsed)
+        } catch (error) {
+            settings = defaults
+        }
+    }
+
+    FileView {
+        id: settingsFile
+
+        path: root.configPath
+        watchChanges: true
+
+        onLoaded: root.loadSettings()
+        onFileChanged: reload()
+    }
+
+    // ================= THEME =================
+
+    readonly property color background: {
+        var c = Qt.color(
+            settings.popupBackground || defaults.popupBackground
+        )
+
+        var opacity = Math.max(
+            0,
+            Math.min(
+                1,
+                Number(settings.popupOpacity ?? defaults.popupOpacity)
+            )
+        )
+
+        return Qt.rgba(c.r, c.g, c.b, c.a * opacity)
+    }
+
+    readonly property color surface:
+        settings.popupSurface || defaults.popupSurface
+
+    readonly property color hoverColor:
+        settings.popupHover || defaults.popupHover
+
+    readonly property color borderColor:
+        settings.popupBorderColor || defaults.popupBorderColor
+
+    readonly property color foreground:
+        settings.popupForeground || defaults.popupForeground
+
+    readonly property color muted:
+        settings.popupMuted || defaults.popupMuted
+
+    readonly property color accent:
+        settings.popupAccent || defaults.popupAccent
+
     readonly property color danger: "#ed8796"
+
+    readonly property int popupRadius:
+        Math.max(0, Number(settings.popupRadius ?? defaults.popupRadius))
+
+    readonly property int popupWidth:
+        Math.max(
+            260,
+            Math.min(
+                600,
+                Number(settings.popupWidth ?? defaults.popupWidth)
+            )
+        )
+
+    readonly property int popupFontSize:
+        Math.max(8, Number(settings.popupFontSize ?? defaults.popupFontSize))
+
+    readonly property int popupIconSize:
+        Math.max(12, Number(settings.popupIconSize ?? defaults.popupIconSize))
+
+    readonly property int popupBorderWidth:
+        Math.max(0, Number(settings.popupBorderWidth ?? defaults.popupBorderWidth))
+
+    readonly property int buttonRadius:
+        Math.max(0, Number(settings.popupButtonRadius ?? defaults.popupButtonRadius))
+
+    readonly property int buttonHeight:
+        Math.max(30, Number(settings.popupButtonHeight ?? defaults.popupButtonHeight))
+
+    readonly property string textFont:
+        settings.popupFontFamily || "Inter"
+
+    // ================= FUNCTIONS =================
 
     function executeAction(action) {
         opened = false
@@ -28,24 +137,32 @@ Item {
 
         switch (action) {
         case "Lock":
-            Quickshell.execDetached(["hyprlock"])
+            Quickshell.execDetached([
+                "qs",
+                "-c",
+                "raix-lock"
+            ])
             break
 
         case "Logout":
             Quickshell.execDetached([
-                "hyprctl", "dispatch", "exit"
+                "hyprctl",
+                "dispatch",
+                "exit"
             ])
             break
 
         case "Restart":
             Quickshell.execDetached([
-                "systemctl", "reboot"
+                "systemctl",
+                "reboot"
             ])
             break
 
         case "Shutdown":
             Quickshell.execDetached([
-                "systemctl", "poweroff"
+                "systemctl",
+                "poweroff"
             ])
             break
         }
@@ -59,6 +176,15 @@ Item {
         case "Shutdown": return "󰐥"
         default: return "󰋗"
         }
+    }
+
+    function cancelAction() {
+        pendingAction = ""
+    }
+
+    function closePopup() {
+        opened = false
+        pendingAction = ""
     }
 
     // ================= BAR BUTTON =================
@@ -81,6 +207,7 @@ Item {
             anchors.centerIn: parent
 
             text: "󰐥"
+
             color: root.opened
                 ? root.accent
                 : "#ffffff"
@@ -94,11 +221,16 @@ Item {
 
             anchors.fill: parent
             hoverEnabled: true
+
             cursorShape: Qt.PointingHandCursor
 
             onClicked: {
-                root.pendingAction = ""
-                root.opened = !root.opened
+                if (root.opened) {
+                    root.closePopup()
+                } else {
+                    root.pendingAction = ""
+                    root.opened = true
+                }
             }
         }
     }
@@ -114,10 +246,13 @@ Item {
         anchor.edges: Edges.Bottom | Edges.Right
         anchor.gravity: Edges.Bottom | Edges.Left
 
+        // Outside click automatically dismisses this popup.
         grabFocus: true
 
-        implicitWidth: 292
-        implicitHeight: root.pendingAction === "" ? 260 : 190
+        implicitWidth: root.popupWidth
+
+        implicitHeight:
+            root.pendingAction === "" ? 260 : 190
 
         color: "transparent"
 
@@ -131,10 +266,10 @@ Item {
         Rectangle {
             anchors.fill: parent
 
-            radius: 22
+            radius: root.popupRadius
             color: root.background
 
-            border.width: 1
+            border.width: root.popupBorderWidth
             border.color: root.borderColor
 
             antialiasing: true
@@ -157,7 +292,7 @@ Item {
                         color: root.accent
 
                         font.family: root.iconFont
-                        font.pixelSize: 22
+                        font.pixelSize: root.popupIconSize
 
                         anchors.verticalCenter: parent.verticalCenter
                     }
@@ -166,8 +301,8 @@ Item {
                         text: "Power Menu"
                         color: root.foreground
 
-                        font.family: root.iconFont
-                        font.pixelSize: 17
+                        font.family: root.textFont
+                        font.pixelSize: root.popupFontSize + 4
                         font.bold: true
 
                         anchors.verticalCenter: parent.verticalCenter
@@ -200,13 +335,13 @@ Item {
 
                             width: (parent.width - 10) / 2
                             height: 78
-                            radius: 15
+                            radius: root.buttonRadius
 
                             color: cardMouse.containsMouse
                                 ? root.hoverColor
                                 : root.surface
 
-                            border.width: 1
+                            border.width: root.popupBorderWidth
 
                             border.color: cardMouse.containsMouse
                                 ? root.accent
@@ -234,7 +369,7 @@ Item {
                                         : root.accent
 
                                     font.family: root.iconFont
-                                    font.pixelSize: 25
+                                    font.pixelSize: root.popupIconSize + 3
                                 }
 
                                 Text {
@@ -243,8 +378,8 @@ Item {
                                     text: actionCard.modelData
                                     color: root.foreground
 
-                                    font.family: root.iconFont
-                                    font.pixelSize: 13
+                                    font.family: root.textFont
+                                    font.pixelSize: root.popupFontSize
                                 }
                             }
 
@@ -253,6 +388,7 @@ Item {
 
                                 anchors.fill: parent
                                 hoverEnabled: true
+
                                 cursorShape: Qt.PointingHandCursor
 
                                 onClicked: {
@@ -286,7 +422,7 @@ Item {
                     color: root.danger
 
                     font.family: root.iconFont
-                    font.pixelSize: 28
+                    font.pixelSize: root.popupIconSize + 6
                 }
 
                 Text {
@@ -297,8 +433,8 @@ Item {
 
                     horizontalAlignment: Text.AlignHCenter
 
-                    font.family: root.iconFont
-                    font.pixelSize: 17
+                    font.family: root.textFont
+                    font.pixelSize: root.popupFontSize + 4
                     font.bold: true
                 }
 
@@ -311,8 +447,8 @@ Item {
                     horizontalAlignment: Text.AlignHCenter
                     wrapMode: Text.WordWrap
 
-                    font.family: root.iconFont
-                    font.pixelSize: 11
+                    font.family: root.textFont
+                    font.pixelSize: root.popupFontSize - 2
                 }
 
                 Row {
@@ -328,8 +464,8 @@ Item {
                             required property string modelData
 
                             width: (parent.width - 8) / 2
-                            height: 34
-                            radius: 10
+                            height: root.buttonHeight
+                            radius: root.buttonRadius
 
                             color: confirmMouse.containsMouse
                                 ? root.hoverColor
@@ -337,14 +473,17 @@ Item {
                                     ? "#653d4a"
                                     : root.surface
 
+                            border.width: root.popupBorderWidth
+                            border.color: root.borderColor
+
                             Text {
                                 anchors.centerIn: parent
 
                                 text: confirmButton.modelData
                                 color: root.foreground
 
-                                font.family: root.iconFont
-                                font.pixelSize: 12
+                                font.family: root.textFont
+                                font.pixelSize: root.popupFontSize - 1
                             }
 
                             MouseArea {
@@ -352,11 +491,12 @@ Item {
 
                                 anchors.fill: parent
                                 hoverEnabled: true
+
                                 cursorShape: Qt.PointingHandCursor
 
                                 onClicked: {
                                     if (confirmButton.modelData === "Cancel") {
-                                        root.pendingAction = ""
+                                        root.cancelAction()
                                     } else {
                                         root.executeAction(
                                             root.pendingAction
